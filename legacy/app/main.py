@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi.openapi.docs import get_swagger_ui_html, get_redoc_html
 from fastapi.openapi.utils import get_openapi
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
@@ -202,6 +202,32 @@ async def redoc_docs():
     page = page.replace("</head>", f"{ICON_LINK}{FONT_LINK}</head>", 1)
     return page.replace("</redoc>", f"</redoc>{REDOC_JS}", 1)
 
+# ============================================================
+# SEARCH ENGINES: only the homepage and the documentation are indexable
+# ============================================================
+SITE_URL = os.environ.get("SITE_URL", "https://api.novaroma-homelab.uk").rstrip("/")
+INDEXABLE_PATHS = {"/", "/docs", "/redoc"}
+NON_INDEXED_FILES = {"/robots.txt", "/sitemap.xml"}
+
+@app.get("/robots.txt", response_class=PlainTextResponse, include_in_schema=False)
+async def robots_txt():
+    # Crawling stays allowed so Google can see the noindex header on API paths
+    # and drop them; blocking them here would keep already-indexed URLs listed.
+    return f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n"
+
+@app.get("/sitemap.xml", include_in_schema=False)
+async def sitemap_xml():
+    urls = "".join(f"<url><loc>{SITE_URL}{path}</loc></url>" for path in ("/", "/docs", "/redoc"))
+    xml = f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>'
+    return Response(content=xml, media_type="application/xml")
+
+async def add_noindex_header(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path not in INDEXABLE_PATHS and path not in NON_INDEXED_FILES:
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    return response
+
 #The main Page
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 async def root():
@@ -232,6 +258,7 @@ def login(body: dict, request: Request, db: Session = Depends(get_db)):
 # MIDDLEWARE
 # ============================================================
 app.middleware("http")(add_rate_limit_headers)
+app.middleware("http")(add_noindex_header)
 
 # Added last so it is the outermost layer and answers preflight requests before anything else.
 # Auth is a Bearer header (no cookies), so credentials stay disabled.
