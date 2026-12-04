@@ -1,5 +1,29 @@
+# secrets and local data never go into the build
+.env
+.env.*
+data/
+*.db
+*.sqlite
+*.sqlite3
+# not needed in the image
+.git/
+.github/
+.claude/
+.idea/
+.vscode/
+tests/
+docs/
+sdk/
+postman/
+.postman/
 __pycache__/
 *.pyc
 .venv/
-.git/
-.env
+venv/
+.pytest_cache/
+.coverage
+*.md
+Makefile
+pytest.ini
+requirements-dev.txt
+docker-compose.yml

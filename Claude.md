@@ -555,6 +555,8 @@ The homepage (`app/templates/index.html`) features:
 ## Deployment
 
 ### Docker Compose
+The app runs as an unprivileged user (uid 10001). `docker-entrypoint.sh` starts as root, chowns the data volume, then drops root with `setpriv`, so databases written by older root-run images keep working. Compose runs it read-only with `cap_drop: ALL` (+ CHOWN, SETUID, SETGID for the entrypoint) and `no-new-privileges`; the only writable paths are the `/app/data` volume and `/tmp`. The volume name is fixed by `GATEWAY_DATA_VOLUME` (existing installs must set it to their current volume, see README "Container"). The CI `docker` job really builds and runs the image; there is no Docker daemon in the Claude sandbox, so container changes are verified there. `docker-entrypoint.sh` and `tests/test_container.py` cover the entrypoint natively.
+
 ```bash
 # Start services
 docker compose up -d --build

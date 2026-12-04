@@ -295,6 +295,20 @@ curl -X POST https://api.novaroma-homelab.uk/v1/devices/discobox/sync \
   -d '{"state":{"running":true,"volume":8},"results":[{"id":1,"ok":true}]}'
 ```
 
+## 🐳 Container
+
+The image runs the app as an unprivileged user. Its entrypoint starts as root only to hand the data volume to that user (volumes written by older, root-run images are root-owned, so existing databases keep working) and then drops root. `docker-compose.yml` adds a read-only root filesystem, `cap_drop: ALL` (keeping only what the entrypoint needs), `no-new-privileges`, `init`, and makes the tunnel wait until the API reports healthy. The tunnel token is passed as `TUNNEL_TOKEN`, not on the command line. Run one worker only: the rate limits are counted in memory.
+
+| Variable (in `.env`) | Default | Meaning |
+|---|---|---|
+| `GATEWAY_DATA_VOLUME` | `gateway-data` | name of the Docker volume that holds the SQLite database. **Existing installs: set it to the volume you already use** (`docker volume ls`, for example `legacy_gateway-data`), otherwise the next start uses a new empty database. A fixed name means renaming the folder never loses data again |
+| `GATEWAY_BIND` | `0.0.0.0` | address the API port 8080 is published on; `127.0.0.1` keeps it off the LAN (the tunnel does not need it) |
+| `CLOUDFLARED_IMAGE` | `cloudflare/cloudflared:latest` | pin a version, for example `cloudflare/cloudflared:2025.1.0` |
+
+The CI `docker` job builds this image and runs it the way compose does, on a root-owned database volume, then checks that it is healthy, runs as uid 10001, and logs in again after a restart.
+
+Note: `.env` is loaded into the API container as a whole, so the API process also sees `CLOUDFLARE_TUNNEL_TOKEN`. If you want to avoid that, keep the tunnel token in a separate file for the tunnel only.
+
 ## 🚦 CI and optional auto-deploy
 
 `.github/workflows/ci.yml` runs the tests and a Docker build on every pull request and every push to `master`. No secrets are needed: the tests run offline.
@@ -303,7 +317,7 @@ Auto-deploy is **off** until you turn it on. It runs on a self-hosted GitHub run
 
 1. On the server, add a self-hosted runner with the label `homelab` (repo Settings, Actions, Runners).
 2. Keep your real `.env` on the server, for example `/opt/api-gateway/.env`. It is never stored in GitHub and never baked into the image.
-3. Repo Settings, Secrets and variables, Actions, **Variables**: `DEPLOY_ENABLED=true`, `DEPLOY_ENV_FILE=/opt/api-gateway/.env`, and `COMPOSE_PROJECT=<name of your running stack>` (find it with `docker compose ls`). The database is kept in the volume `<project>_gateway-data`, so a wrong name starts with an empty database.
+3. Repo Settings, Secrets and variables, Actions, **Variables**: `DEPLOY_ENABLED=true`, `DEPLOY_ENV_FILE=/opt/api-gateway/.env`, and `COMPOSE_PROJECT=<name of your running stack>` (find it with `docker compose ls`; a different name fails with a container-name clash instead of starting a second stack). Also put `GATEWAY_DATA_VOLUME` in the server's `.env` (see Container below).
 4. Optional: Settings, Environments, `production`, add required reviewers to approve each deploy.
 5. Self-hosted runners should not run code from strangers: set Actions to require approval for all outside collaborators.
 

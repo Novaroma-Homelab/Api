@@ -31,14 +31,57 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t api-gateway:ci .
+      - name: Build the image
+        run: docker build -t api-gateway:ci .
+      - name: Run it like compose does, on a data volume left behind by an older root-run image
+        run: |
+          set -eu
+          docker volume create ci-data
+          docker run --rm -v ci-data:/data --entrypoint sh api-gateway:ci -c 'touch /data/gateway.db && chown 0:0 /data/gateway.db'
+          ADMIN_PW="$(openssl rand -hex 16)"
+          echo "ADMIN_PW=$ADMIN_PW" >> "$GITHUB_ENV"
+          docker run -d --name gw --init --read-only --tmpfs /tmp \
+            --cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges:true \
+            -v ci-data:/app/data -p 127.0.0.1:8080:8080 \
+            -e JWT_SECRET="$(openssl rand -hex 32)" -e PASSWORD_PEPPER="$(openssl rand -hex 32)" \
+            -e BOOTSTRAP_ADMIN_USERNAME=ciroot -e BOOTSTRAP_ADMIN_PASSWORD="$ADMIN_PW" \
+            -e OPENWEATHER_KEY=x -e GEOAPIFY_KEY=x -e IPREGISTRY_KEY=x -e RESEND_KEY=x -e TELEPHONE_KEY=x \
+            -e NASA_KEY=x -e OPENLIBRARY_KEY=x -e OPENLIBRARY_SECRET=x -e PUSHCUT_KEY=x \
+            api-gateway:ci
+      - name: Check that it is healthy, unprivileged and keeps its data across a restart
+        run: |
+          set -eu
+          wait_healthy() {
+            for i in $(seq 1 45); do
+              [ "$(docker inspect -f '{{.State.Health.Status}}' gw)" = healthy ] && return 0
+              sleep 2
+            done
+            docker logs gw --tail 80
+            return 1
+          }
+          login() {
+            curl -fsS -X POST http://127.0.0.1:8080/v1/auth/login -H 'Content-Type: application/json' \
+              -d "{\"username\":\"ciroot\",\"password\":\"$ADMIN_PW\"}" | grep -q access_token
+          }
+          wait_healthy
+          [ "$(docker exec gw id -u)" = 10001 ] || { echo "the app must not run as root"; exit 1; }
+          [ "$(docker exec gw stat -c %u /app/data/gateway.db)" = 10001 ] || { echo "the database was not handed to the app user"; exit 1; }
+          curl -fsS http://127.0.0.1:8080/v1/health | grep -q '"status":"ok"'
+          login
+          docker restart gw
+          wait_healthy
+          login
+      - name: Container log on failure
+        if: failure()
+        run: docker logs gw --tail 100 || true
 
   # Optional deploy, off until the repository variable DEPLOY_ENABLED is "true".
   # Runs on a self-hosted runner on the home server (label: homelab), so nothing reaches into the home network.
   # Only pushes to master get here, never pull requests. The server's .env stays on the server;
   # the repository variable DEPLOY_ENV_FILE holds its path (for example /opt/api-gateway/.env).
-  # COMPOSE_PROJECT must be the compose project name of the running stack: the database lives in the
-  # volume "<project>_gateway-data", so a different name would start with an empty database.
+  # COMPOSE_PROJECT must be the compose project name of the running stack (docker compose ls): the container
+  # names are fixed, so a different project fails with a name clash instead of starting a second stack.
+  # The database volume is named by GATEWAY_DATA_VOLUME in the server's .env, not by the project.
   deploy:
     needs: [test, docker]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.DEPLOY_ENABLED == 'true'
