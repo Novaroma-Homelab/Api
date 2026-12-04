@@ -31,6 +31,8 @@ app/
 ├── cors.py          # CORS origin allowlist (CORS_ALLOWED_ORIGINS), no wildcards
 ├── errors.py        # Error handlers: /v1 answers RFC 9457 problem+json, legacy paths keep {detail}
 ├── device_types.py  # DEVICE_TYPES: which commands each kind of device accepts
+├── health.py        # Per-part health: circuit breakers for upstreams (guards httpx.AsyncClient.send), probes, overall status
+├── supervisor.py    # Supervisor (restarts background tasks with backoff) and database_watchdog
 ├── rate_limit.py    # Per-user and per-API rate limiting (in-memory store, DB-backed limits)
 ├── templates/
 │   └── index.html   # Documentation homepage with seasonal themes
@@ -49,6 +51,7 @@ app/
     │                   #     DELETE /grade/user, GET/POST/PUT/DELETE /grade/subjects,
     │                   #     GET /grade/subjects/exams, GET /grade/exam,
     │                   #     POST/PUT/DELETE /grade/exams (proxy: api.sercraft.ch)
+    ├── health.py       # /v1 only: GET /health (overall, public), GET /health/components (admin)
     ├── devices.py      # /v1 only: device registry, tokens, grants, state, command queue, POST /{slug}/sync
     ├── software.py     # GET /software, /software/{name}, POST /software/{name}/heartbeat
     ├── hardware.py     # GET /hardware, /hardware/{name}, POST /hardware/{name}/heartbeat
@@ -130,6 +133,9 @@ Both layers are checked on every request. Limits are seeded from `.env` on first
 - **HTTP 429**: Proper error responses with Retry-After header
 
 See `RATE_LIMITING.md` for comprehensive documentation.
+
+### Health per part (`/v1` only)
+Each part (database, supervised tasks, every upstream API, every device) has its own state; the overall status is `down` only if a critical part (`HEALTH_CRITICAL`, default `database`) is down, `degraded` if anything else fails. Upstreams are judged passively: `app/health.py` wraps `httpx.AsyncClient.send` once, so every call is observed (5xx or network error = failure, 4xx = alive) and a per-API circuit breaker fails fast with 503 + Retry-After and probes again after a doubling cooldown. Calls through other clients (the `resend` package) are not observed. In `app/main.py` the `/health` endpoint function is named `health`, so the module is imported as `part_health`. Tests reset all health state before each test (`tests/conftest.py`).
 
 ### Devices (`/v1` only)
 Devices (boxes, phone apps, services) call in with their own bearer token (`dvc_...`, only its SHA-256 is stored) and never serve requests. `POST /v1/devices/{slug}/sync` takes state and command results and returns queued commands plus `next_sync_s`. Users reach a device through grants (`device:<slug>:read|control` in `user_grants`; control implies read; admin, superAdmin and Root hold all). Commands live in `device_commands` (also the audit log), expire after 30 s and are claimed atomically. A new device type is an entry in `app/device_types.py`. Device routes have no legacy alias.

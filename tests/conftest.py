@@ -30,3 +30,12 @@ def db(tmp_path):
     with Session(engine) as session:
         yield session
     engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def fresh_health_state():
+    # Breakers and the watchdog state are process-wide; no test may see another test's upstream failures.
+    from app import health
+    health.reset()
+    yield
+    health.reset()

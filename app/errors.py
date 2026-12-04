@@ -8,6 +8,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.health import UpstreamUnavailable
+
 PROBLEM_JSON = "application/problem+json"
 V1_PREFIX = "/v1"
 
@@ -52,3 +54,12 @@ def install_error_handlers(app: FastAPI) -> None:
         if not is_v1(request):
             return JSONResponse(status_code=502, content={"detail": "Upstream service unavailable"})
         return problem(502, "Upstream service unavailable")
+
+    @app.exception_handler(UpstreamUnavailable)
+    async def upstream_unavailable(request: Request, exc: UpstreamUnavailable):
+        # A breaker is open for this upstream: answer at once instead of waiting for another timeout.
+        headers = {"Retry-After": str(max(1, exc.retry_in_s))}
+        if not is_v1(request):
+            return JSONResponse(status_code=503, content={"detail": "Upstream service temporarily unavailable"},
+                                headers=headers)
+        return problem(503, "Upstream service temporarily unavailable", headers=headers)

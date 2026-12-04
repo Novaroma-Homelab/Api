@@ -12,11 +12,12 @@ client = TestClient(app, raise_server_exceptions=False)
 
 
 def test_health_exists_at_both_paths_and_is_not_deprecated():
-    for path in ('/health', '/v1/health'):
-        response = client.get(path)
-        assert response.status_code == 200
-        assert response.json() == {'ok': True}
-        assert 'deprecation' not in response.headers
+    legacy = client.get('/health')
+    assert legacy.status_code == 200 and legacy.json() == {'ok': True}
+    assert 'deprecation' not in legacy.headers
+    v1 = client.get('/v1/health')
+    assert v1.status_code == 200 and v1.json() == {'status': 'ok'}
+    assert 'deprecation' not in v1.headers
 
 
 def test_legacy_paths_are_marked_deprecated_with_successor_link():

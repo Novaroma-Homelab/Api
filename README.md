@@ -254,6 +254,25 @@ The first user created at bootstrap is automatically assigned the `Root` role.
 
 ---
 
+## 🩺 Health per part (`/v1` only)
+
+Every part has its own state (`up`, `degraded`, `down`, `recovering`, `disabled`, `unknown`) and the overall status is derived from them. `GET /v1/health` is public and returns only `{"status": "ok" | "degraded" | "down"}` (HTTP 503 when `down`), so uptime monitors work without leaking details. `GET /v1/health/components` (admin) lists every part with its restarts and last error. The old `GET /health` stays a plain liveness check, and the Docker image has a `HEALTHCHECK` on it.
+
+| Part | How its state is known | How it recovers |
+|---|---|---|
+| `database` | a live `SELECT 1` | optional exit so Docker restarts the container (see below) |
+| `task:database-watchdog` | the task supervisor | restarted with a growing delay (1 s, 2 s, ... 60 s) |
+| `upstream:<api>` (weather, nasa, ...) | how the upstream really answers: a 5xx or network error counts against it, a 4xx does not | after 5 failures in a row its circuit breaker opens: calls fail fast with `503` and `Retry-After`, then one probe goes through after a cooldown that doubles (30 s up to 5 min) |
+| `device:<slug>` | `last_seen` against three missed intervals | the device resets itself (hardware watchdog); the server reports it |
+
+Email (`resend`) does not go through the shared HTTP client, so it shows `unknown`. A failing part only makes the overall status `degraded`, unless it is critical.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `HEALTH_CRITICAL` | `database` | comma-separated parts whose failure makes the whole status `down` (`database`, `upstream:nasa`, `device:discobox`, ...) |
+| `HEALTH_DB_INTERVAL_S` | `15` | seconds between database probes |
+| `HEALTH_EXIT_AFTER_FAILURES` | `0` (off) | exit after this many failed probes in a row, so `restart: unless-stopped` starts a fresh container |
+
 ## 🔌 Devices (`/v1` only)
 
 A device is anything that calls in with its own token: a box such as the Discobox, a phone app, or a service. Each has a type that decides which commands it accepts (`discobox`: `start stop next prev louder quieter`, plus `console` for Root; `generic`: none, it only reports). Devices never open a port: they push their state and fetch queued commands.

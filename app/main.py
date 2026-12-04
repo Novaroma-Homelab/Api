@@ -1,6 +1,8 @@
+import asyncio
 import os
 import sys
 import httpx
+from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import APIRouter, FastAPI, Depends, HTTPException, Request
 from fastapi.openapi.docs import get_swagger_ui_html, get_redoc_html
@@ -32,10 +34,32 @@ from app.routes.pushcut import router as pushcut_router
 from app.routes.devices import router as devices_router
 from app.rate_limit import add_rate_limit_headers
 from app.cors import allowed_origins
+from app import health as part_health   # not 'health': the /health endpoint function below has that name
 from app.errors import install_error_handlers
+from app.supervisor import Supervisor, database_watchdog
+from app.routes.health import router as health_v1_router
 from app.routes.Grade import router as grade_router
 
+supervisor = Supervisor()
+part_health.task_states = supervisor.states
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    # HEALTH_EXIT_AFTER_FAILURES=N (default 0 = off): exit after N failed database probes in a row so that
+    # Docker's restart policy starts a fresh container.
+    interval = float(os.environ.get("HEALTH_DB_INTERVAL_S", "15"))
+    exit_after = int(os.environ.get("HEALTH_EXIT_AFTER_FAILURES", "0"))
+    supervisor.start("database-watchdog", lambda: database_watchdog(
+        part_health.probe_database, interval, exit_after, lambda: os._exit(1), asyncio.sleep, part_health.db_state))
+    try:
+        yield
+    finally:
+        await supervisor.stop()
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="API Gateway",
     description="Centralized API proxy with rate limiting for weather, geocoding, location, telephone directory, NASA space data, Open Library book services, and iOS automation (Pushcut) | © 2026 JestingDart4369",
     version="1.0.0",
@@ -45,6 +69,7 @@ app = FastAPI(
 
 
 install_error_handlers(app)
+part_health.install_upstream_guard()
 
 
 def initialize_server():
@@ -296,8 +321,8 @@ for _router in API_ROUTERS:
     app.include_router(_router, prefix="/v1")
     app.include_router(_router, deprecated=True)
 
-app.include_router(health_router, prefix="/v1")
-app.include_router(health_router)
+app.include_router(health_router)   # legacy liveness: always {"ok": true}
+app.include_router(health_v1_router, prefix="/v1")
 
 # New endpoints exist only under /v1; there is no legacy alias for them.
 app.include_router(devices_router, prefix="/v1")
