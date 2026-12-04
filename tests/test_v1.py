@@ -24,12 +24,12 @@ def test_legacy_paths_are_marked_deprecated_with_successor_link():
     response = client.get('/weather', params={'city': 'x'})
     assert response.status_code in (401, 403)
     assert response.headers['deprecation'] == '@1796342400'
-    assert response.headers['link'] == '</v1/weather>; rel="successor-version"'
-    assert 'deprecation' not in client.get('/v1/weather', params={'city': 'x'}).headers
+    assert response.headers['link'] == '</v1/weather/current>; rel="successor-version"'
+    assert 'deprecation' not in client.get('/v1/weather/current', params={'city': 'x'}).headers
 
 
 def test_v1_errors_are_problem_details():
-    response = client.get('/v1/weather', params={'city': 'x'})
+    response = client.get('/v1/weather/current', params={'city': 'x'})
     assert response.status_code in (401, 403)
     assert response.headers['content-type'].startswith('application/problem+json')
     body = response.json()
@@ -53,7 +53,7 @@ def test_unknown_v1_path_is_problem_404():
 
 
 def test_validation_errors_never_echo_input():
-    v1 = client.post('/v1/auth/login', json=['secret-canary'])
+    v1 = client.post('/v1/auth/tokens', json=['secret-canary'])
     assert v1.status_code == 422
     assert v1.headers['content-type'].startswith('application/problem+json')
     assert v1.json()['errors'][0]['msg'] == 'Invalid request value'
@@ -81,6 +81,6 @@ def test_openapi_marks_only_legacy_operations_deprecated():
     paths = app.openapi()['paths']
     assert paths['/weather']['get'].get('deprecated') is True
     assert paths['/auth/login']['post'].get('deprecated') is True
-    assert not paths['/v1/weather']['get'].get('deprecated')
-    assert not paths['/v1/auth/login']['post'].get('deprecated')
+    assert not paths['/v1/weather/current']['get'].get('deprecated')
+    assert not paths['/v1/auth/tokens']['post'].get('deprecated')
     assert not paths['/health']['get'].get('deprecated')

@@ -29,6 +29,7 @@ app/
 ├── security.py      # Bearer token extraction, get_current_user, require_admin, require_super_admin, require_root
 ├── notifications.py # Email alerts for server errors and critical events
 ├── cors.py          # CORS origin allowlist (CORS_ALLOWED_ORIGINS), no wildcards
+├── routes/v1.py     # The /v1 names: RENAMES table; builds /v1 routes from the same handlers as the unversioned paths
 ├── errors.py        # Error handlers: /v1 answers RFC 9457 problem+json, legacy paths keep {detail}
 ├── device_types.py  # DEVICE_TYPES: which commands each kind of device accepts
 ├── health.py        # Per-part health: circuit breakers for upstreams (guards httpx.AsyncClient.send), probes, overall status
@@ -53,6 +54,7 @@ app/
     │                   #     POST/PUT/DELETE /grade/exams (proxy: api.sercraft.ch)
     ├── health.py       # /v1 only: GET /health (overall, public), GET /health/components (admin)
     ├── devices.py      # /v1 only: device registry, tokens, grants, state, command queue, POST /{slug}/sync
+    ├── auth.py         # POST /auth/login (POST /v1/auth/tokens in /v1)
     ├── legacy_devices.py # unversioned /software, /hardware and /settings/software|hardware, now backed by devices (deprecated aliases)
     ├── rate_limits.py  # GET /rate-limits/me, /rate-limits/apis, /rate-limits/all
     └── settings/
@@ -159,6 +161,7 @@ Quick steps:
 4. Use `httpx.AsyncClient` for external calls, `get_key("myapi")` to read the key
 5. Protect with `Depends(get_current_user)` + `Depends(check_user_rate_limit)` + `Depends(APIRateLimiter("myapi"))`
 6. Register the router in `app/main.py`
+7. Give it its `/v1` name: if the `/v1` path differs from the unversioned one, add it to `RENAMES` in `app/routes/v1.py` (and to `CREATED` if it creates something). `tests/test_v1_names.py` fails if a path has a verb, is not kebab-case, or has no `/v1` counterpart. New endpoints that have no unversioned predecessor (like devices and health) belong in a router that is mounted under `/v1` only.
 
 The DB will auto-seed the new API's config on next restart (if `api_config` table is empty). If the table already has rows, add the new API manually via `/settings/apis` or delete `data/gateway.db` to re-seed.
 

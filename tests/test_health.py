@@ -292,7 +292,7 @@ def test_open_breaker_answers_503_with_retry_after(client, monkeypatch):
         raise AssertionError('the upstream must not be called while the breaker is open')
     original = httpx.AsyncClient
     monkeypatch.setattr(httpx, 'AsyncClient', lambda **kw: original(transport=httpx.MockTransport(must_not_run), **kw))
-    v1 = client.get('/v1/weather', params={'city': 'x'})
+    v1 = client.get('/v1/weather/current', params={'city': 'x'})
     assert v1.status_code == 503 and int(v1.headers['retry-after']) >= 1
     assert v1.headers['content-type'].startswith('application/problem+json')
     legacy = client.get('/weather', params={'city': 'x'})

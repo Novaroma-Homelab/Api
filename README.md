@@ -162,9 +162,26 @@ curl "http://localhost:8080/weather?city=London" \
   -H "Authorization: Bearer YOUR_TOKEN"
 ```
 
-### API versioning
+### API versioning and resource names
 
-Every endpoint below is also available under `/v1` (for example `GET /v1/weather`). The unversioned paths still work but are **deprecated**: they answer with `Deprecation` and `Link: </v1/...>; rel="successor-version"` headers, and OpenAPI marks them deprecated. Errors on `/v1` use [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) `application/problem+json` (`type`, `title`, `status`, `detail`); unversioned paths keep their old `{"detail": ...}` bodies. `/health` stays available at both paths.
+The current API lives under `/v1`. Its names follow fixed rules: nouns, plural collections, lowercase kebab-case, hierarchy for relationships, no verbs in paths (`tests/test_v1_names.py` checks them), and operations that create something answer `201`. The paths in the endpoint list below are the **unversioned** ones. They still work unchanged but are **deprecated**: they answer with `Deprecation` and `Link: <...>; rel="successor-version"` headers, and OpenAPI marks them deprecated. The `/v1` handlers are the same code; only the names differ:
+
+| Unversioned (deprecated) | `/v1` |
+|---|---|
+| `POST /auth/login` | `POST /v1/auth/tokens` (201) |
+| `/settings/users`, `/settings/users/{id}` | `/v1/users`, `/v1/users/{user_id}` (create answers 201) |
+| `POST /settings/users/{id}/enable` and `/disable` | `PUT /v1/users/{user_id}/active` with `{"is_active": true \| false}` |
+| `/settings/apis`, `/settings/roles` | `/v1/apis`, `/v1/roles` |
+| `GET /rate-limits/all` | `GET /v1/rate-limits` (`/rate-limits/me` and `/rate-limits/apis` keep their names) |
+| `GET /weather`, `/weather/forecast/hourly`, `/weather/forecast/daily` | `GET /v1/weather/current`, `/v1/weather/forecasts/hourly`, `/v1/weather/forecasts/daily` |
+| `GET /geo/geocode`, `GET /geo/ip` | `GET /v1/locations`, `GET /v1/locations/by-ip` |
+| `GET /telephone/search` | `GET /v1/telephone/entries` |
+| `GET /nasa/epic/{collection}`, `.../available` | `GET /v1/nasa/epic/{collection}/images`, `.../dates` |
+| `POST /email/send`, `/email/send-simple` | `POST /v1/emails`, `POST /v1/emails/to-users` (201) |
+| `POST /pushcut/execute`, `POST /pushcut/notifications/{name}` | `POST /v1/pushcut/executions`, `POST /v1/pushcut/notifications/{name}/deliveries` |
+| `/software`, `/hardware`, `/settings/software`, `/settings/hardware` | `/v1/devices` (types `software` and `hardware`) |
+
+Everything else (`/library/...`, `/grade/...`, `/nasa/apod`, `/pushcut/devices|notifications|subscriptions`, `/health`) keeps its path under `/v1`; `POST /v1/pushcut/subscriptions` answers 201. The device protocol endpoint `POST /v1/devices/{slug}/sync` keeps its name on purpose. Errors on `/v1` use [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) `application/problem+json` (`type`, `title`, `status`, `detail`); unversioned paths keep their old `{"detail": ...}` bodies. `/health` stays available at both paths, but `/v1/health` returns `{"status": ...}` (see Health below).
 
 ### API Endpoints
 
@@ -284,7 +301,7 @@ A device is anything that calls in with its own token: a box such as the Discobo
 | admin | `POST /v1/devices` | register `{slug, name, type, expected_interval_s}`; types are `discobox`, `generic`, `hardware`, `software` |
 | admin | `PATCH /v1/devices/{slug}` | rename or change `expected_interval_s`. Super admin only: `is_active` (server-side block, the device is refused), `signal_active` (stop signal the device reads in its sync answer) and `config` |
 | super admin | `DELETE /v1/devices/{slug}` | remove the device with its commands and grants |
-| admin | `POST /v1/devices/{slug}/token` | issue or rotate the device token (shown once, only a hash is stored); `DELETE` revokes it |
+| admin | `POST /v1/devices/{slug}/tokens` | issue or rotate the device token (201, shown once, only a hash is stored); `DELETE` revokes it |
 | admin | `PUT /v1/devices/{slug}/grants/{user_id}` | give a user `read`, `control` or `none` |
 | user | `GET /v1/devices?type=`, `GET /v1/devices/{slug}` | list the devices you may read (optionally one type), or read one; `config` is shown to admins only |
 | user | `GET /v1/devices/{slug}/state` | last state, `online`, `age_s` (needs read) |
@@ -297,7 +314,7 @@ Control implies read, and admins hold every device permission. Queued commands e
 **Software and hardware.** The types `hardware` and `software` take no commands. They report a `health` (`ok`, `warning`, `error` or `killed`; leaving it out means `ok`) and may keep a `config` (up to 2 KB); `active` in the sync answer is the stop signal, and a device's own health report decides its part status in `/v1/health/components`. Entries of the old software and hardware tables are copied into devices on startup: the slug is made from the name (`my_pi` becomes `my-pi`, clashes get `-2`), the old name is kept, and the old five-minute stale limit is kept as a 100-second interval. The old tables stay in the database untouched, but changes made after the move are not written back, so going back to an older release loses them. Issue a token for a moved entry to let it use `/sync` instead of logging in as a user.
 
 ```bash
-# device side (token from POST /v1/devices/discobox/token)
+# device side (token from POST /v1/devices/discobox/tokens)
 curl -X POST https://api.novaroma-homelab.uk/v1/devices/discobox/sync \
   -H "Authorization: Bearer $DEVICE_TOKEN" -H "Content-Type: application/json" \
   -d '{"state":{"running":true,"volume":8},"results":[{"id":1,"ok":true}]}'

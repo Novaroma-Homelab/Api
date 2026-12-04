@@ -227,7 +227,7 @@ def test_registered_entries_are_devices_that_can_adopt_a_token(api, kind):
     api.register(kind, 'my_pi')
     listed = api.as_('admin').get('/v1/devices', params={'type': kind}).json()
     assert [d['slug'] for d in listed] == ['my-pi'] and listed[0]['name'] == 'my_pi'
-    token = api.as_('admin').post('/v1/devices/my-pi/token').json()['token']
+    token = api.as_('admin').post('/v1/devices/my-pi/tokens').json()['token']
     sync = api.client.post('/v1/devices/my-pi/sync', json={'health': 'warning', 'state': {'cpu': 9}},
                            headers={'Authorization': f'Bearer {token}'})
     assert sync.status_code == 200
@@ -249,4 +249,4 @@ def test_old_paths_point_at_the_devices_endpoint_as_their_successor(api):
         response = api.as_('admin').get(path)
         assert response.headers['link'] == '</v1/devices>; rel="successor-version"', path
         assert response.headers['deprecation']
-    assert api.as_('admin').get('/settings/users').headers['link'] == '</v1/settings>; rel="successor-version"'
+    assert api.as_('admin').get('/settings/users').headers['link'] == '</v1/users>; rel="successor-version"'

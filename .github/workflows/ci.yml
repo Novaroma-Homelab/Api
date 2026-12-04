@@ -60,7 +60,7 @@ jobs:
             return 1
           }
           login() {
-            curl -fsS -X POST http://127.0.0.1:8080/v1/auth/login -H 'Content-Type: application/json' \
+            curl -fsS -X POST http://127.0.0.1:8080/v1/auth/tokens -H 'Content-Type: application/json' \
               -d "{\"username\":\"ciroot\",\"password\":\"$ADMIN_PW\"}" | grep -q access_token
           }
           wait_healthy

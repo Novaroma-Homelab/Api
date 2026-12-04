@@ -56,8 +56,8 @@ class Api:
         created = self.as_('admin').post('/v1/devices', json={'slug': slug, 'name': slug.title(), 'type': type_,
                                                               'expected_interval_s': interval})
         assert created.status_code == 201, created.text
-        issued = self.as_('admin').post(f'/v1/devices/{slug}/token')
-        assert issued.status_code == 200, issued.text
+        issued = self.as_('admin').post(f'/v1/devices/{slug}/tokens')
+        assert issued.status_code == 201, issued.text
         return issued.json()['token']
 
     def grant(self, slug, user, level):
@@ -91,7 +91,7 @@ def test_create_device_rejects_duplicates_bad_slugs_and_unknown_types(api):
 def test_plain_user_cannot_register_devices_or_issue_tokens(api):
     api.make_device()
     assert api.as_('alice').post('/v1/devices', json={'slug': 'b', 'name': 'b', 'type': 'generic'}).status_code == 403
-    assert api.as_('alice').post('/v1/devices/discobox/token').status_code == 403
+    assert api.as_('alice').post('/v1/devices/discobox/tokens').status_code == 403
 
 
 def test_devices_exist_only_under_v1(api):
@@ -105,7 +105,7 @@ def test_token_is_stored_hashed_and_rotation_revokes_the_old_one(api):
     device = api.db.query(Device).filter_by(slug='discobox').one()
     assert old.startswith('dvc_') and device.token_hash == hashlib.sha256(old.encode()).hexdigest()
     assert old not in device.token_hash
-    new = api.as_('admin').post('/v1/devices/discobox/token').json()['token']
+    new = api.as_('admin').post('/v1/devices/discobox/tokens').json()['token']
     assert new != old
     assert api.sync('discobox', old).status_code == 401
     assert api.sync('discobox', new).status_code == 200
@@ -113,7 +113,7 @@ def test_token_is_stored_hashed_and_rotation_revokes_the_old_one(api):
 
 def test_revoked_token_stops_working(api):
     token = api.make_device()
-    assert api.as_('admin').delete('/v1/devices/discobox/token').status_code == 204
+    assert api.as_('admin').delete('/v1/devices/discobox/tokens').status_code == 204
     assert api.sync('discobox', token).status_code == 401
 
 
@@ -448,6 +448,7 @@ def test_config_stays_hidden_from_users_who_may_only_read(api):
 def test_hardware_and_software_exist_only_as_legacy_paths(api):
     for path in ('/v1/hardware', '/v1/software', '/v1/settings/hardware', '/v1/settings/software'):
         assert api.as_('admin').get(path).status_code == 404
-    assert api.as_('admin').get('/v1/settings/users').status_code == 200
+    assert api.as_('admin').get('/v1/users').status_code == 200
+    assert api.as_('admin').get('/v1/settings/users').status_code == 404
     for path in ('/hardware', '/software', '/settings/hardware', '/settings/software'):
         assert api.as_('admin').get(path).status_code == 200

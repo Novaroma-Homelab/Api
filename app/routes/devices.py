@@ -43,8 +43,8 @@ ADMIN_ROLES = ("admin", "superAdmin", "Root")
 #          PATCH /devices/{slug}              rename, change expected interval; superAdmin: is_active (server-side
 #                                             block), signal_active (device-side stop signal), config
 #          DELETE /devices/{slug}             remove the device with its commands and grants (superAdmin)
-#          POST /devices/{slug}/token         issue or rotate the device token (shown once)
-#          DELETE /devices/{slug}/token       revoke the token
+#          POST /devices/{slug}/tokens        issue or rotate the device token (shown once, 201)
+#          DELETE /devices/{slug}/tokens      revoke the token
 #          PUT /devices/{slug}/grants/{uid}   give a user read / control / none
 # User:    GET /devices?type=                 devices the user may read
 #          GET /devices/{slug}                one device                                (read)
@@ -277,7 +277,7 @@ def delete_device(slug: str, db: Session = Depends(get_db), super_admin: User = 
     return Response(status_code=204)
 
 
-@router.post("/{slug}/token")
+@router.post("/{slug}/tokens", status_code=201)
 def issue_token(slug: str, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     device = db.query(Device).filter(Device.slug == slug).first()
     if not device:
@@ -288,7 +288,7 @@ def issue_token(slug: str, db: Session = Depends(get_db), admin: User = Depends(
     return {"slug": slug, "token": token}
 
 
-@router.delete("/{slug}/token", status_code=204)
+@router.delete("/{slug}/tokens", status_code=204)
 def revoke_token(slug: str, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     device = db.query(Device).filter(Device.slug == slug).first()
     if not device:

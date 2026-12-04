@@ -18,7 +18,7 @@ from app.db import Base, engine
 from app.deps import get_db
 from app.models import User, ApiConfig, RoleLimits
 from app.config import load_all_api_configs, load_all_role_configs
-from app.auth import hash_password, verify_login, create_token, check_login_budget, get_pepper, validate_jwt_secret
+from app.auth import hash_password, get_pepper, validate_jwt_secret
 from app.notifications import notify_startup_error, notify_startup_success
 from app.routes.settings import router as settings_router
 from app.routes.weather import router as weather_router
@@ -28,6 +28,8 @@ from app.routes.nasa import router as nasa_router
 from app.routes.library import router as library_router
 from app.routes.email import router as email_router
 from app.routes.legacy_devices import software_router, hardware_router, legacy_settings_router
+from app.routes.auth import auth_router
+from app.routes.v1 import v1_router
 from app.routes.rate_limits import router as rate_limits_router
 from app.routes.pushcut import router as pushcut_router
 from app.routes.devices import router as devices_router
@@ -256,9 +258,7 @@ async def root():
     with open(template_path, "r", encoding="utf-8") as f:
         return f.read()
 
-# Shared by the legacy paths and /v1
 health_router = APIRouter()
-auth_router = APIRouter()
 
 #check if the Server is up
 @health_router.get("/health")
@@ -266,25 +266,19 @@ def health():
     """Show if service is up"""
     return {"ok": True}
 
-#Login for accounts
-@auth_router.post("/auth/login", tags=["auth"])
-def login(body: dict, request: Request, db: Session = Depends(get_db)):
-    username = body.get("username", "")
-    password = body.get("password", "")
-    if (not isinstance(username, str) or not isinstance(password, str)
-            or len(username) > 50 or len(password.encode('utf-8')) > 16384):
-        raise HTTPException(400, 'Invalid login data')
-    check_login_budget(db.get_bind(), username, request)
-    user = verify_login(db, username, password)
-    return {"access_token": create_token(user), "token_type": "bearer"}
-
 # ============================================================
 # LEGACY PATHS: deprecated in favour of /v1 (RFC 9745 Deprecation header, RFC 5829 successor link)
 # ============================================================
 DEPRECATED_SINCE = 1796342400  # 2026-12-04T00:00:00Z
-LEGACY_SUCCESSORS = {"/settings/software": "/v1/devices", "/settings/hardware": "/v1/devices",
-                     "/software": "/v1/devices", "/hardware": "/v1/devices"}
-LEGACY_API_PREFIXES = ("/settings/software", "/settings/hardware", "/auth", "/settings", "/weather", "/geo", "/telephone", "/nasa", "/library",
+LEGACY_SUCCESSORS = {
+    "/settings/software": "/v1/devices", "/settings/hardware": "/v1/devices",
+    "/software": "/v1/devices", "/hardware": "/v1/devices",
+    "/settings/users": "/v1/users", "/settings/apis": "/v1/apis", "/settings/roles": "/v1/roles",
+    "/auth": "/v1/auth/tokens", "/weather": "/v1/weather/current", "/geo": "/v1/locations",
+    "/telephone": "/v1/telephone/entries", "/email": "/v1/emails",
+}
+LEGACY_API_PREFIXES = ("/settings/software", "/settings/hardware", "/settings/users", "/settings/apis",
+                       "/settings/roles", "/auth", "/settings", "/weather", "/geo", "/telephone", "/nasa", "/library",
                        "/email", "/pushcut", "/software", "/hardware", "/rate-limits", "/grade")
 
 async def add_deprecation_headers(request: Request, call_next):
@@ -325,9 +319,10 @@ API_ROUTERS = [settings_router, weather_router, geo_router, telephone_router, na
                email_router, pushcut_router, rate_limits_router,
                grade_router, auth_router]
 
+# Unversioned paths: unchanged and deprecated. The /v1 names of the same handlers are in app/routes/v1.py.
 for _router in API_ROUTERS:
-    app.include_router(_router, prefix="/v1")
     app.include_router(_router, deprecated=True)
+app.include_router(v1_router)
 
 # /software, /hardware and /settings/software|hardware are now devices: unversioned paths only, see /v1/devices.
 for _router in (software_router, hardware_router, legacy_settings_router):
