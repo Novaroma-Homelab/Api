@@ -48,8 +48,18 @@ def test_destructive_methods_are_not_allowed_cross_origin():
     assert response.status_code == 400
 
 
+def test_discobox_site_may_call_the_device_endpoints():
+    origin = 'https://discobox.novaroma-homelab.uk'
+    headers = {'Origin': origin, 'Access-Control-Request-Method': 'POST',
+               'Access-Control-Request-Headers': 'authorization,content-type'}
+    response = TestClient(app).options('/v1/devices/discobox/commands', headers=headers)
+    assert response.status_code == 200
+    assert response.headers['access-control-allow-origin'] == origin
+
+
 def test_defaults_and_parsing():
-    assert parse_origins(DEFAULT_ORIGINS) == [SITE, 'https://svenja.novaroma-homelab.uk']
+    assert parse_origins(DEFAULT_ORIGINS) == [SITE, 'https://svenja.novaroma-homelab.uk',
+                                              'https://discobox.novaroma-homelab.uk']
     assert parse_origins(' https://a.example/ , https://a.example,') == ['https://a.example']
     assert parse_origins('') == []
 

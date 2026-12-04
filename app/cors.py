@@ -2,8 +2,8 @@
 import os
 from urllib.parse import urlsplit
 
-# The static site and the Svenja subdomain call this API from the browser.
-DEFAULT_ORIGINS = "https://novaroma-homelab.uk,https://svenja.novaroma-homelab.uk"
+# The static site and its Svenja and Discobox subdomains call this API from the browser.
+DEFAULT_ORIGINS = "https://novaroma-homelab.uk,https://svenja.novaroma-homelab.uk,https://discobox.novaroma-homelab.uk"
 
 
 def parse_origins(raw: str) -> list[str]:
