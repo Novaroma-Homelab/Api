@@ -2,11 +2,10 @@ import os
 import sys
 import httpx
 from pathlib import Path
-from fastapi import FastAPI, Depends, HTTPException, Request
+from fastapi import APIRouter, FastAPI, Depends, HTTPException, Request
 from fastapi.openapi.docs import get_swagger_ui_html, get_redoc_html
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
-from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 from sqlalchemy.orm import Session
@@ -32,6 +31,7 @@ from app.routes.rate_limits import router as rate_limits_router
 from app.routes.pushcut import router as pushcut_router
 from app.rate_limit import add_rate_limit_headers
 from app.cors import allowed_origins
+from app.errors import install_error_handlers
 from app.routes.Grade import router as grade_router
 
 app = FastAPI(
@@ -43,19 +43,7 @@ app = FastAPI(
 )
 
 
-@app.exception_handler(RequestValidationError)
-async def validation_error(request, exc):
-    # Pydantic's default "input" and context may contain passwords/tokens.
-    return JSONResponse(status_code=422, content={'detail': [
-        {'loc': error['loc'], 'type': error['type'], 'msg': 'Invalid request value'}
-        for error in exc.errors()
-    ]})
-
-
-@app.exception_handler(httpx.RequestError)
-async def upstream_transport_error(request, exc):
-    # Handled exceptions avoid logging URLs with provider keys in tracebacks.
-    return JSONResponse(status_code=502, content={'detail': 'Upstream service unavailable'})
+install_error_handlers(app)
 
 
 def initialize_server():
@@ -236,14 +224,18 @@ async def root():
     with open(template_path, "r", encoding="utf-8") as f:
         return f.read()
 
+# Shared by the legacy paths and /v1
+health_router = APIRouter()
+auth_router = APIRouter()
+
 #check if the Server is up
-@app.get("/health")
+@health_router.get("/health")
 def health():
     """Show if service is up"""
     return {"ok": True}
 
 #Login for accounts
-@app.post("/auth/login", tags=["auth"])
+@auth_router.post("/auth/login", tags=["auth"])
 def login(body: dict, request: Request, db: Session = Depends(get_db)):
     username = body.get("username", "")
     password = body.get("password", "")
@@ -255,10 +247,28 @@ def login(body: dict, request: Request, db: Session = Depends(get_db)):
     return {"access_token": create_token(user), "token_type": "bearer"}
 
 # ============================================================
+# LEGACY PATHS: deprecated in favour of /v1 (RFC 9745 Deprecation header, RFC 5829 successor link)
+# ============================================================
+DEPRECATED_SINCE = 1796342400  # 2026-12-04T00:00:00Z
+LEGACY_API_PREFIXES = ("/auth", "/settings", "/weather", "/geo", "/telephone", "/nasa", "/library",
+                       "/email", "/pushcut", "/software", "/hardware", "/rate-limits", "/grade")
+
+async def add_deprecation_headers(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    for prefix in LEGACY_API_PREFIXES:
+        if path == prefix or path.startswith(prefix + "/"):
+            response.headers["Deprecation"] = f"@{DEPRECATED_SINCE}"
+            response.headers["Link"] = f'</v1{prefix}>; rel="successor-version"'
+            break
+    return response
+
+# ============================================================
 # MIDDLEWARE
 # ============================================================
 app.middleware("http")(add_rate_limit_headers)
 app.middleware("http")(add_noindex_header)
+app.middleware("http")(add_deprecation_headers)
 
 # Added last so it is the outermost layer and answers preflight requests before anything else.
 # Auth is a Bearer header (no cookies), so credentials stay disabled.
@@ -277,15 +287,13 @@ if _cors_origins:
 # ============================================================
 # ROUTERS
 # ============================================================
-app.include_router(settings_router)
-app.include_router(weather_router)
-app.include_router(geo_router)
-app.include_router(telephone_router)
-app.include_router(nasa_router)
-app.include_router(library_router)
-app.include_router(email_router)
-app.include_router(pushcut_router)
-app.include_router(software_router)
-app.include_router(hardware_router)
-app.include_router(rate_limits_router)
-app.include_router(grade_router)
+API_ROUTERS = [settings_router, weather_router, geo_router, telephone_router, nasa_router, library_router,
+               email_router, pushcut_router, software_router, hardware_router, rate_limits_router,
+               grade_router, auth_router]
+
+for _router in API_ROUTERS:
+    app.include_router(_router, prefix="/v1")
+    app.include_router(_router, deprecated=True)
+
+app.include_router(health_router, prefix="/v1")
+app.include_router(health_router)
