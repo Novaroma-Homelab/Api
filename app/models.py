@@ -83,6 +83,9 @@ class Device(Base):
     last_seen: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     watched_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)  # a user is looking: sync fast
     state: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    health: Mapped[str] = mapped_column(String(20), default="unknown", server_default="unknown")  # ok, warning, error, killed
+    config: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)  # free-form, set by an admin or by the device
+    signal_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")  # soft stop signal the device reads
 
 
 class DeviceCommand(Base):

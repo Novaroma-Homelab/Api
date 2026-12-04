@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.deps import get_db
 from app.device_types import DEVICE_TYPES
 from app.models import Device, DeviceCommand, User, UserGrant
-from app.security import get_current_user, require_admin
+from app.security import get_current_user, require_admin, require_super_admin
 
 # ============================================================
 # ROUTER SETUP
@@ -26,6 +26,9 @@ COMMAND_TTL_S = 30          # a queued command that nobody fetched in time is dr
 MAX_PENDING_COMMANDS = 5
 MAX_COMMANDS_PER_SYNC = 8
 MAX_STATE_BYTES = 2048
+MAX_CONFIG_BYTES = 2048
+HEALTH_VALUES = Literal["ok", "warning", "error", "killed"]
+SUPER_ROLES = ("superAdmin", "Root")
 WATCH_FOR_S = 60            # after a user looked or sent a command, the device is told to sync fast
 FAST_SYNC_S = 2
 MAX_CONSOLE_LINE = 120
@@ -36,18 +39,22 @@ ADMIN_ROLES = ("admin", "superAdmin", "Root")
 # ============================================================
 # ROUTE SCHEMA
 # ============================================================
-# Admin:   POST /devices                      register a device
-#          PATCH /devices/{slug}              rename, enable/disable, change expected interval
+# Admin:   POST /devices                      register a device (type: discobox, generic, hardware, software)
+#          PATCH /devices/{slug}              rename, change expected interval; superAdmin: is_active (server-side
+#                                             block), signal_active (device-side stop signal), config
+#          DELETE /devices/{slug}             remove the device with its commands and grants (superAdmin)
 #          POST /devices/{slug}/token         issue or rotate the device token (shown once)
 #          DELETE /devices/{slug}/token       revoke the token
 #          PUT /devices/{slug}/grants/{uid}   give a user read / control / none
-# User:    GET /devices                       devices the user may read
+# User:    GET /devices?type=                 devices the user may read
+#          GET /devices/{slug}                one device                                (read)
 #          GET /devices/{slug}/state          last reported state, online flag, age   (read)
 #          POST /devices/{slug}/commands      queue a command                         (control)
 #          GET /devices/{slug}/commands/{id}  status of a command                     (read)
 # Admin:   GET /devices/{slug}/commands       the command log (who sent what, when, result), newest first,
 #                                             ?limit&before_id&status&action
-# Device:  POST /devices/{slug}/sync          state + results in, queued commands out (device token)
+# Device:  POST /devices/{slug}/sync          state, health, config + results in; commands, active signal and
+#                                             config out (device token)
 #
 # Control implies read. Admins (admin, superAdmin, Root) hold every device permission.
 # ============================================================
@@ -64,8 +71,10 @@ class DeviceCreate(BaseModel):
 
 class DeviceUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=100)
-    is_active: Optional[bool] = None
     expected_interval_s: Optional[int] = Field(None, ge=5, le=3600)
+    is_active: Optional[bool] = None         # superAdmin: server-side block
+    signal_active: Optional[bool] = None     # superAdmin: stop signal the device reads in its sync answer
+    config: Optional[dict] = None            # superAdmin
 
 
 class GrantBody(BaseModel):
@@ -85,6 +94,8 @@ class SyncResult(BaseModel):
 
 class SyncBody(BaseModel):
     state: Optional[dict] = None
+    health: Optional[HEALTH_VALUES] = None
+    config: Optional[dict] = None
     results: list[SyncResult] = Field(default_factory=list, max_length=MAX_COMMANDS_PER_SYNC)
 
 
@@ -103,16 +114,33 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def _device_out(device: Device) -> dict:
-    return {
+def _device_out(device: Device, include_config: bool = False) -> dict:
+    out = {
         "slug": device.slug,
         "name": device.name,
         "type": device.type,
         "is_active": device.is_active,
+        "signal_active": device.signal_active,
+        "health": device.health,
         "expected_interval_s": device.expected_interval_s,
         "last_seen": _iso(device.last_seen),
         "has_token": bool(device.token_hash),
     }
+    if include_config:
+        out["config"] = device.config
+    return out
+
+
+def _json_size(value) -> int:
+    return len(json.dumps(value, separators=(",", ":")).encode())
+
+
+def remove_device(db: Session, device: Device) -> None:
+    db.query(DeviceCommand).filter(DeviceCommand.device_id == device.id).delete(synchronize_session=False)
+    db.query(UserGrant).filter(UserGrant.scope.in_({f"device:{device.slug}:read", f"device:{device.slug}:control"})
+                               ).delete(synchronize_session=False)
+    db.delete(device)
+    db.commit()
 
 
 def _command_out(cmd: DeviceCommand) -> dict:
@@ -221,7 +249,7 @@ def create_device(body: DeviceCreate, db: Session = Depends(get_db), admin: User
     db.add(device)
     db.commit()
     db.refresh(device)
-    return _device_out(device)
+    return _device_out(device, include_config=True)
 
 
 @router.patch("/{slug}")
@@ -229,10 +257,24 @@ def update_device(slug: str, body: DeviceUpdate, db: Session = Depends(get_db), 
     device = db.query(Device).filter(Device.slug == slug).first()
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
-    for field, value in body.model_dump(exclude_none=True).items():
+    changes = body.model_dump(exclude_none=True)
+    if {"is_active", "signal_active", "config"} & set(changes) and admin.role not in SUPER_ROLES:
+        raise HTTPException(status_code=403, detail="Super Admin only")
+    if "config" in changes and _json_size(changes["config"]) > MAX_CONFIG_BYTES:
+        raise HTTPException(status_code=413, detail=f"Config larger than {MAX_CONFIG_BYTES} bytes")
+    for field, value in changes.items():
         setattr(device, field, value)
     db.commit()
-    return _device_out(device)
+    return _device_out(device, include_config=True)
+
+
+@router.delete("/{slug}", status_code=204)
+def delete_device(slug: str, db: Session = Depends(get_db), super_admin: User = Depends(require_super_admin)):
+    device = db.query(Device).filter(Device.slug == slug).first()
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+    remove_device(db, device)
+    return Response(status_code=204)
 
 
 @router.post("/{slug}/token")
@@ -276,13 +318,23 @@ def set_grant(slug: str, user_id: int, body: GrantBody, db: Session = Depends(ge
 # ENDPOINTS: users
 # ============================================================
 @router.get("")
-def list_devices(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    devices = db.query(Device).order_by(Device.slug).all()
+def list_devices(type: Optional[str] = Query(None), db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user)):
+    if type is not None and type not in DEVICE_TYPES:
+        raise HTTPException(status_code=422, detail="Unknown device type")
+    query = db.query(Device).order_by(Device.slug)
+    devices = (query.filter(Device.type == type) if type else query).all()
     if user.role in ADMIN_ROLES:
-        return [_device_out(d) for d in devices]
+        return [_device_out(d, include_config=True) for d in devices]
     granted = {g.scope[len("device:"):g.scope.rfind(":")]
                for g in db.query(UserGrant).filter(UserGrant.user_id == user.id, UserGrant.scope.like("device:%"))}
     return [_device_out(d) for d in devices if d.slug in granted]
+
+
+@router.get("/{slug}")
+def get_device(slug: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    device = _authorized_device(db, user, slug, "read")
+    return _device_out(device, include_config=user.role in ADMIN_ROLES)
 
 
 @router.get("/{slug}/state")
@@ -292,15 +344,19 @@ def get_state(slug: str, db: Session = Depends(get_db), user: User = Depends(get
     _watch(device, now)
     db.commit()
     age = (now - device.last_seen).total_seconds() if device.last_seen else None
-    return {
+    out = {
         "slug": device.slug,
         "type": device.type,
         "is_active": device.is_active,
+        "health": device.health,
         "online": age is not None and age <= 3 * device.expected_interval_s,
         "last_seen": _iso(device.last_seen),
         "age_s": None if age is None else round(age, 1),
         "state": device.state,
     }
+    if user.role in ADMIN_ROLES:
+        out["config"] = device.config
+    return out
 
 
 @router.post("/{slug}/commands", status_code=202)
@@ -373,12 +429,17 @@ def get_command(slug: str, command_id: int, db: Session = Depends(get_db), user:
 # ============================================================
 @router.post("/{slug}/sync")
 def sync(slug: str, body: SyncBody, db: Session = Depends(get_db), device: Device = Depends(device_from_token)):
-    if body.state is not None and len(json.dumps(body.state, separators=(",", ":")).encode()) > MAX_STATE_BYTES:
+    if body.state is not None and _json_size(body.state) > MAX_STATE_BYTES:
         raise HTTPException(status_code=413, detail=f"State larger than {MAX_STATE_BYTES} bytes")
+    if body.config is not None and _json_size(body.config) > MAX_CONFIG_BYTES:
+        raise HTTPException(status_code=413, detail=f"Config larger than {MAX_CONFIG_BYTES} bytes")
     now = _now()
     device.last_seen = now
+    device.health = body.health or "ok"          # a device that reports no health is presumed fine
     if body.state is not None:
         device.state = body.state
+    if body.config is not None:
+        device.config = body.config
     for result in body.results:
         cmd = db.get(DeviceCommand, result.id)
         if cmd and cmd.device_id == device.id and cmd.status in ("delivered", "unconfirmed"):
@@ -403,4 +464,8 @@ def sync(slug: str, body: SyncBody, db: Session = Depends(get_db), device: Devic
         commands.append(item)
     watched = device.watched_until is not None and device.watched_until > now
     db.commit()
-    return {"commands": commands, "next_sync_s": FAST_SYNC_S if watched else device.expected_interval_s}
+    reply = {"commands": commands, "next_sync_s": FAST_SYNC_S if watched else device.expected_interval_s,
+             "active": device.signal_active}
+    if device.config is not None:
+        reply["config"] = device.config
+    return reply

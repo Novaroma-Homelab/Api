@@ -53,16 +53,13 @@ app/
     │                   #     POST/PUT/DELETE /grade/exams (proxy: api.sercraft.ch)
     ├── health.py       # /v1 only: GET /health (overall, public), GET /health/components (admin)
     ├── devices.py      # /v1 only: device registry, tokens, grants, state, command queue, POST /{slug}/sync
-    ├── software.py     # GET /software, /software/{name}, POST /software/{name}/heartbeat
-    ├── hardware.py     # GET /hardware, /hardware/{name}, POST /hardware/{name}/heartbeat
+    ├── legacy_devices.py # unversioned /software, /hardware and /settings/software|hardware, now backed by devices (deprecated aliases)
     ├── rate_limits.py  # GET /rate-limits/me, /rate-limits/apis, /rate-limits/all
     └── settings/
         ├── __init__.py # Assembles sub-routers under /settings prefix
         ├── users.py    # CRUD for users (/settings/users)
         ├── apis.py     # API config management (/settings/apis)
-        ├── roles.py    # Role limit management (/settings/roles)
-        ├── software.py # Register / enable / delete software (/settings/software)
-        └── hardware.py # Register / update config / delete hardware (/settings/hardware)
+        └── roles.py    # Role limit management (/settings/roles)
 ```
 
 ## Documentation Structure
@@ -136,6 +133,9 @@ See `RATE_LIMITING.md` for comprehensive documentation.
 
 ### Health per part (`/v1` only)
 Each part (database, supervised tasks, every upstream API, every device) has its own state; the overall status is `down` only if a critical part (`HEALTH_CRITICAL`, default `database`) is down, `degraded` if anything else fails. Upstreams are judged passively: `app/health.py` wraps `httpx.AsyncClient.send` once, so every call is observed (5xx or network error = failure, 4xx = alive) and a per-API circuit breaker fails fast with 503 + Retry-After and probes again after a doubling cooldown. Calls through other clients (the `resend` package) are not observed. In `app/main.py` the `/health` endpoint function is named `health`, so the module is imported as `part_health`. Tests reset all health state before each test (`tests/conftest.py`).
+
+### Software and hardware are devices
+`software` and `hardware` entries are `Device` rows of type `software`/`hardware` (health, config and the two kill switches are columns on `devices`). `app/migrations.py` runs at startup: `ensure_columns` adds the new columns to a `devices` table an earlier release created, and `migrate_legacy_devices` copies the rows of the old `software`/`hardware` tables into devices (idempotent, old tables untouched, slug from `slugify`, legacy name kept in `Device.name`). `app/routes/legacy_devices.py` serves the old paths from devices through a factory: `Device.signal_active` is the old `is_active` (device-side signal), `Device.is_active` is the old `server_enabled` (server-side block), `last_seen` is `last_heartbeat`, `state` is `details`; only hardware has `config`. `tests/test_legacy_devices.py` pins the old behaviour. Kill switches and `config` on `PATCH /v1/devices/{slug}` and `DELETE` need superAdmin, like the old PUT/DELETE. Database changes must stay additive: add columns through `ensure_columns`.
 
 ### Devices (`/v1` only)
 Devices (boxes, phone apps, services) call in with their own bearer token (`dvc_...`, only its SHA-256 is stored) and never serve requests. `POST /v1/devices/{slug}/sync` takes state and command results and returns queued commands plus `next_sync_s`. Users reach a device through grants (`device:<slug>:read|control` in `user_grants`; control implies read; admin, superAdmin and Root hold all). Commands live in `device_commands` (also the audit log, read by admins at `GET /v1/devices/{slug}/commands` with a `before_id` cursor), expire after 30 s and are claimed atomically; a delivered command with no result after 5 minutes becomes `unconfirmed`. A new device type is an entry in `app/device_types.py`. Device routes have no legacy alias.
@@ -616,7 +616,7 @@ Available pages:
 - **Cloudflare Tunnel**: Connected
 - **Notifications**: Active (admin email alerts)
 - **APIs**: 8 external services integrated (Weather, Geocoding, IP Location, Telephone, NASA, Books, Email, Pushcut iOS Automation)
-- **Health Monitoring**: Push-based health for custom software and hardware (/software, /hardware + settings CRUD)
+- **Health Monitoring**: Push-based health for software and hardware, now device types (`/v1/devices`); /software, /hardware + settings CRUD remain as deprecated aliases
 - **Rate Limiting**: Active (per-user role-based + per-API quotas, live-editable via /settings)
 - **Security**: Input validation, audit logging, 4-level role hierarchy, self-modification guards
 

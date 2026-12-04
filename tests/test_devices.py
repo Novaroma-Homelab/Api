@@ -27,7 +27,7 @@ class Api:
         self.client = TestClient(app, raise_server_exceptions=False)
         self.users = {}
         self.current = None
-        for name, role in [('root', 'Root'), ('admin', 'admin'), ('alice', 'user'), ('bob', 'user')]:
+        for name, role in [('root', 'Root'), ('admin', 'admin'), ('sadmin', 'superAdmin'), ('alice', 'user'), ('bob', 'user')]:
             user = User(username=name, password_hash='x', role=role, is_active=True)
             db.add(user)
             db.commit()
@@ -130,7 +130,7 @@ def test_sync_rejects_missing_wrong_and_foreign_tokens(api):
 def test_inactive_device_cannot_sync_or_take_commands(api):
     token = api.make_device()
     api.grant('discobox', 'alice', 'control')
-    assert api.as_('admin').patch('/v1/devices/discobox', json={'is_active': False}).status_code == 200
+    assert api.as_('sadmin').patch('/v1/devices/discobox', json={'is_active': False}).status_code == 200
     assert api.sync('discobox', token).status_code == 403
     assert api.as_('alice').post('/v1/devices/discobox/commands', json={'action': 'next'}).status_code == 409
 
@@ -363,3 +363,91 @@ def test_a_command_whose_result_never_came_back_is_marked_unconfirmed(api):
     assert api.as_('admin').get('/v1/devices/discobox/commands').json()['items'][0]['status'] == 'unconfirmed'
     api.sync('discobox', token, {'results': [{'id': cmd.id, 'ok': True}]})        # a late result is still accepted
     assert api.as_('admin').get(f'/v1/devices/discobox/commands/{cmd.id}').json()['status'] == 'done'
+
+
+# ---- device kinds: hardware and software ----------------------------------------------------------------
+
+def test_single_device_endpoint_respects_grants_and_hides_config_from_non_admins(api):
+    api.make_device('pi', 'hardware')
+    api.as_('sadmin').patch('/v1/devices/pi', json={'config': {'ip': '10.0.0.5'}})
+    assert api.as_('alice').get('/v1/devices/pi').status_code == 403
+    api.grant('pi', 'alice', 'read')
+    seen = api.as_('alice').get('/v1/devices/pi').json()
+    assert seen['slug'] == 'pi' and seen['type'] == 'hardware' and seen['health'] == 'unknown' and 'config' not in seen
+    assert api.as_('admin').get('/v1/devices/pi').json()['config'] == {'ip': '10.0.0.5'}
+    assert api.as_('admin').get('/v1/devices/nope').status_code == 404
+
+
+def test_device_list_can_be_filtered_by_type(api):
+    api.make_device('discobox', 'discobox')
+    api.make_device('pi', 'hardware')
+    api.make_device('svc', 'software')
+    assert [d['slug'] for d in api.as_('admin').get('/v1/devices', params={'type': 'hardware'}).json()] == ['pi']
+    assert api.as_('admin').get('/v1/devices', params={'type': 'bogus'}).status_code == 422
+
+
+def test_hardware_and_software_types_take_no_commands(api):
+    api.make_device('pi', 'hardware')
+    api.make_device('svc', 'software')
+    assert api.as_('admin').post('/v1/devices/pi/commands', json={'action': 'next'}).status_code == 422
+    assert api.as_('admin').post('/v1/devices/svc/commands', json={'action': 'next'}).status_code == 422
+
+
+def test_kill_switches_and_config_need_a_super_admin(api):
+    api.make_device('pi', 'hardware')
+    assert api.as_('admin').patch('/v1/devices/pi', json={'name': 'Renamed', 'expected_interval_s': 60}).status_code == 200
+    for body in ({'is_active': False}, {'signal_active': False}, {'config': {'a': 1}}):
+        assert api.as_('admin').patch('/v1/devices/pi', json=body).status_code == 403
+    changed = api.as_('sadmin').patch('/v1/devices/pi', json={'signal_active': False, 'config': {'a': 1}}).json()
+    assert changed['signal_active'] is False and changed['config'] == {'a': 1} and changed['is_active'] is True
+    assert api.as_('root').patch('/v1/devices/pi', json={'is_active': False}).json()['is_active'] is False
+
+
+def test_delete_needs_a_super_admin_and_removes_the_commands_and_grants_too(api):
+    from app.models import UserGrant
+    token = api.make_device()
+    api.grant('discobox', 'alice', 'control')
+    api.as_('alice').post('/v1/devices/discobox/commands', json={'action': 'next'})
+    assert api.as_('admin').delete('/v1/devices/discobox').status_code == 403
+    assert api.as_('sadmin').delete('/v1/devices/discobox').status_code == 204
+    assert api.sync('discobox', token).status_code == 401
+    assert api.db.query(DeviceCommand).count() == 0 and api.db.query(UserGrant).count() == 0
+    assert api.as_('sadmin').get('/v1/devices/discobox').status_code == 404
+    assert api.as_('sadmin').delete('/v1/devices/discobox').status_code == 404
+
+
+def test_sync_carries_health_and_config_and_returns_the_device_side_signal(api):
+    token = api.make_device('pi', 'hardware')
+    api.as_('sadmin').patch('/v1/devices/pi', json={'config': {'ip': '1'}})
+    reply = api.sync('pi', token, {'health': 'warning', 'state': {'cpu': 91}, 'config': {'ip': '2'}}).json()
+    assert reply['active'] is True and reply['config'] == {'ip': '2'}
+    state = api.as_('admin').get('/v1/devices/pi/state').json()
+    assert (state['health'], state['state'], state['config']) == ('warning', {'cpu': 91}, {'ip': '2'})
+    assert api.sync('pi', token, {'state': {}}).json()['config'] == {'ip': '2'}          # kept when not sent
+    assert api.as_('admin').get('/v1/devices/pi/state').json()['health'] == 'ok'         # no health sent: presumed ok
+    api.sync('pi', token, {'health': 'killed'})
+    assert api.as_('admin').get('/v1/devices/pi/state').json()['health'] == 'killed'
+    api.as_('sadmin').patch('/v1/devices/pi', json={'signal_active': False})
+    assert api.sync('pi', token).json()['active'] is False
+
+
+def test_sync_rejects_unknown_health_and_oversized_config(api):
+    token = api.make_device('pi', 'hardware')
+    assert api.sync('pi', token, {'health': 'great'}).status_code == 422
+    assert api.sync('pi', token, {'config': {'blob': 'x' * 3000}}).status_code == 413
+
+
+def test_config_stays_hidden_from_users_who_may_only_read(api):
+    token = api.make_device('pi', 'hardware')
+    api.sync('pi', token, {'config': {'ip': '10.0.0.5'}})
+    api.grant('pi', 'alice', 'read')
+    assert 'config' not in api.as_('alice').get('/v1/devices/pi/state').json()
+    assert api.as_('admin').get('/v1/devices/pi/state').json()['config'] == {'ip': '10.0.0.5'}
+
+
+def test_hardware_and_software_exist_only_as_legacy_paths(api):
+    for path in ('/v1/hardware', '/v1/software', '/v1/settings/hardware', '/v1/settings/software'):
+        assert api.as_('admin').get(path).status_code == 404
+    assert api.as_('admin').get('/v1/settings/users').status_code == 200
+    for path in ('/hardware', '/software', '/settings/hardware', '/settings/software'):
+        assert api.as_('admin').get(path).status_code == 200

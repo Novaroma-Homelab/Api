@@ -8,3 +8,7 @@ DEVICE_TYPES = {
     # Reports in (heartbeat and state) but takes no commands: services, phone apps, simple boxes.
     "generic": {"commands": frozenset(), "root_commands": frozenset()},
 }
+
+# Entries that used to live in /hardware and /software: they report health and config, and take no commands.
+for _kind in ("hardware", "software"):
+    DEVICE_TYPES[_kind] = {"commands": frozenset(), "root_commands": frozenset()}

@@ -27,8 +27,7 @@ from app.routes.telephone import router as telephone_router
 from app.routes.nasa import router as nasa_router
 from app.routes.library import router as library_router
 from app.routes.email import router as email_router
-from app.routes.software import router as software_router
-from app.routes.hardware import router as hardware_router
+from app.routes.legacy_devices import software_router, hardware_router, legacy_settings_router
 from app.routes.rate_limits import router as rate_limits_router
 from app.routes.pushcut import router as pushcut_router
 from app.routes.devices import router as devices_router
@@ -36,6 +35,7 @@ from app.rate_limit import add_rate_limit_headers
 from app.cors import allowed_origins
 from app import health as part_health   # not 'health': the /health endpoint function below has that name
 from app.errors import install_error_handlers
+from app.migrations import ensure_columns, migrate_legacy_devices
 from app.supervisor import Supervisor, database_watchdog
 from app.routes.health import router as health_v1_router
 from app.routes.Grade import router as grade_router
@@ -82,6 +82,7 @@ def initialize_server():
         get_pepper()
         # Create tables
         Base.metadata.create_all(bind=engine)
+        ensure_columns(engine)     # columns added to tables that an earlier release already created
 
         db = next(get_db())
         try:
@@ -114,6 +115,11 @@ def initialize_server():
                     db.add(ApiConfig(api_name=api["name"], max_calls_per_hour=api["max_calls_per_hour"], is_active=api["enabled"]))
                 db.commit()
                 print("[BOOTSTRAP] Seeded api_config table")
+
+            # Entries of the old software and hardware tables become devices (skipped when they already are).
+            migrated = migrate_legacy_devices(db)
+            if migrated:
+                print(f"[BOOTSTRAP] Moved {migrated} software/hardware entries into devices")
 
         finally:
             db.close()
@@ -276,7 +282,9 @@ def login(body: dict, request: Request, db: Session = Depends(get_db)):
 # LEGACY PATHS: deprecated in favour of /v1 (RFC 9745 Deprecation header, RFC 5829 successor link)
 # ============================================================
 DEPRECATED_SINCE = 1796342400  # 2026-12-04T00:00:00Z
-LEGACY_API_PREFIXES = ("/auth", "/settings", "/weather", "/geo", "/telephone", "/nasa", "/library",
+LEGACY_SUCCESSORS = {"/settings/software": "/v1/devices", "/settings/hardware": "/v1/devices",
+                     "/software": "/v1/devices", "/hardware": "/v1/devices"}
+LEGACY_API_PREFIXES = ("/settings/software", "/settings/hardware", "/auth", "/settings", "/weather", "/geo", "/telephone", "/nasa", "/library",
                        "/email", "/pushcut", "/software", "/hardware", "/rate-limits", "/grade")
 
 async def add_deprecation_headers(request: Request, call_next):
@@ -285,7 +293,7 @@ async def add_deprecation_headers(request: Request, call_next):
     for prefix in LEGACY_API_PREFIXES:
         if path == prefix or path.startswith(prefix + "/"):
             response.headers["Deprecation"] = f"@{DEPRECATED_SINCE}"
-            response.headers["Link"] = f'</v1{prefix}>; rel="successor-version"'
+            response.headers["Link"] = f'<{LEGACY_SUCCESSORS.get(prefix, "/v1" + prefix)}>; rel="successor-version"'
             break
     return response
 
@@ -314,11 +322,15 @@ if _cors_origins:
 # ROUTERS
 # ============================================================
 API_ROUTERS = [settings_router, weather_router, geo_router, telephone_router, nasa_router, library_router,
-               email_router, pushcut_router, software_router, hardware_router, rate_limits_router,
+               email_router, pushcut_router, rate_limits_router,
                grade_router, auth_router]
 
 for _router in API_ROUTERS:
     app.include_router(_router, prefix="/v1")
+    app.include_router(_router, deprecated=True)
+
+# /software, /hardware and /settings/software|hardware are now devices: unversioned paths only, see /v1/devices.
+for _router in (software_router, hardware_router, legacy_settings_router):
     app.include_router(_router, deprecated=True)
 
 app.include_router(health_router)   # legacy liveness: always {"ok": true}

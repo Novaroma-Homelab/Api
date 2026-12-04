@@ -248,6 +248,15 @@ def test_components_list_the_database_upstreams_and_devices(client, db):
     assert body['status'] == 'degraded'                           # oldbox is down, but not critical
 
 
+def test_a_devices_own_health_report_decides_its_part_status(client, db):
+    now = utcnow()
+    for health in ('ok', 'warning', 'error', 'killed'):
+        db.add(Device(slug=f'box-{health}', name=health, type='hardware', expected_interval_s=30, last_seen=now, health=health))
+    db.commit()
+    by = {c['name']: c['status'] for c in client.as_('admin').get('/v1/health/components').json()['components']}
+    assert [by[f'device:box-{h}'] for h in ('ok', 'warning', 'error', 'killed')] == ['up', 'degraded', 'down', 'down']
+
+
 def test_an_open_breaker_shows_as_down_with_a_retry_time_and_no_secrets(client, db):
     db.add(ApiConfig(api_name='openweather', is_active=True, max_calls_per_hour=100))
     db.commit()

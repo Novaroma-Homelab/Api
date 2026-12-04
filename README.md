@@ -201,6 +201,8 @@ Every endpoint below is also available under `/v1` (for example `GET /v1/weather
 - `POST /email/send` - Send email (full control over sender/recipients)
 - `POST /email/send-simple` - Send email (domain pre-configured, simplified)
 
+> `/software`, `/hardware` and `/settings/software|hardware` are deprecated aliases: their entries are now devices (see Devices below), and the old endpoints behave exactly as before.
+
 **Software Health**
 - `GET /software` - List all registered software with health status
 - `GET /software/{name}` - Health for one software (includes `stale` flag if no heartbeat in 5 min)
@@ -263,7 +265,7 @@ Every part has its own state (`up`, `degraded`, `down`, `recovering`, `disabled`
 | `database` | a live `SELECT 1` | optional exit so Docker restarts the container (see below) |
 | `task:database-watchdog` | the task supervisor | restarted with a growing delay (1 s, 2 s, ... 60 s) |
 | `upstream:<api>` (weather, nasa, ...) | how the upstream really answers: a 5xx or network error counts against it, a 4xx does not | after 5 failures in a row its circuit breaker opens: calls fail fast with `503` and `Retry-After`, then one probe goes through after a cooldown that doubles (30 s up to 5 min) |
-| `device:<slug>` | `last_seen` against three missed intervals | the device resets itself (hardware watchdog); the server reports it |
+| `device:<slug>` | `last_seen` against three missed intervals, then its own reported health (`warning` is degraded, `error` and `killed` are down) | the device resets itself (hardware watchdog); the server reports it |
 
 Email (`resend`) does not go through the shared HTTP client, so it shows `unknown`. A failing part only makes the overall status `degraded`, unless it is critical.
 
@@ -279,15 +281,20 @@ A device is anything that calls in with its own token: a box such as the Discobo
 
 | Who | Call | What |
 |---|---|---|
-| admin | `POST /v1/devices` | register `{slug, name, type, expected_interval_s}` |
+| admin | `POST /v1/devices` | register `{slug, name, type, expected_interval_s}`; types are `discobox`, `generic`, `hardware`, `software` |
+| admin | `PATCH /v1/devices/{slug}` | rename or change `expected_interval_s`. Super admin only: `is_active` (server-side block, the device is refused), `signal_active` (stop signal the device reads in its sync answer) and `config` |
+| super admin | `DELETE /v1/devices/{slug}` | remove the device with its commands and grants |
 | admin | `POST /v1/devices/{slug}/token` | issue or rotate the device token (shown once, only a hash is stored); `DELETE` revokes it |
 | admin | `PUT /v1/devices/{slug}/grants/{user_id}` | give a user `read`, `control` or `none` |
+| user | `GET /v1/devices?type=`, `GET /v1/devices/{slug}` | list the devices you may read (optionally one type), or read one; `config` is shown to admins only |
 | user | `GET /v1/devices/{slug}/state` | last state, `online`, `age_s` (needs read) |
 | user | `POST /v1/devices/{slug}/commands` | queue `{action, params?}` (needs control); `GET .../commands/{id}` shows its status |
 | admin | `GET /v1/devices/{slug}/commands` | the command log, newest first: who sent what, when, params and result. `?limit` (1-100, default 50), `?before_id` (cursor, use `next_before_id` from the answer), `?status`, `?action` |
-| device | `POST /v1/devices/{slug}/sync` | send `{state?, results?}`, get `{commands, next_sync_s}` |
+| device | `POST /v1/devices/{slug}/sync` | send `{state?, health?, config?, results?}`, get `{commands, next_sync_s, active, config?}` |
 
 Control implies read, and admins hold every device permission. Queued commands expire after 30 seconds and are delivered at most once, so a command sent while the device is offline never runs late. A command's status is `pending`, `delivered`, `done`, `failed`, `expired` (nobody fetched it in time) or `unconfirmed` (delivered, but no result came back within 5 minutes, so it may or may not have run; a late result still updates it). The reply tells the device how long to wait: 2 seconds while someone is watching or sending commands, otherwise its `expected_interval_s`. A device counts as offline after three missed intervals.
+
+**Software and hardware.** The types `hardware` and `software` take no commands. They report a `health` (`ok`, `warning`, `error` or `killed`; leaving it out means `ok`) and may keep a `config` (up to 2 KB); `active` in the sync answer is the stop signal, and a device's own health report decides its part status in `/v1/health/components`. Entries of the old software and hardware tables are copied into devices on startup: the slug is made from the name (`my_pi` becomes `my-pi`, clashes get `-2`), the old name is kept, and the old five-minute stale limit is kept as a 100-second interval. The old tables stay in the database untouched, but changes made after the move are not written back, so going back to an older release loses them. Issue a token for a moved entry to let it use `/sync` instead of logging in as a user.
 
 ```bash
 # device side (token from POST /v1/devices/discobox/token)

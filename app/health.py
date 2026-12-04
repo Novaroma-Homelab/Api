@@ -249,9 +249,11 @@ def collect_components(db: Session) -> list[dict]:
             status = DISABLED
         elif age is None:
             status = UNKNOWN
+        elif age > 3 * device.expected_interval_s:
+            status = DOWN
         else:
-            status = UP if age <= 3 * device.expected_interval_s else DOWN
-        add(f"device:{device.slug}", "device", status,
+            status = {"warning": DEGRADED, "error": DOWN, "killed": DOWN}.get(device.health, UP)
+        add(f"device:{device.slug}", "device", status, health=device.health,
             last_seen=device.last_seen.isoformat() + "Z" if device.last_seen else None,
             age_s=None if age is None else round(age, 1))
     return parts
