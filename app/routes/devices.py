@@ -8,7 +8,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -29,6 +29,8 @@ MAX_STATE_BYTES = 2048
 WATCH_FOR_S = 60            # after a user looked or sent a command, the device is told to sync fast
 FAST_SYNC_S = 2
 MAX_CONSOLE_LINE = 120
+RESULT_GRACE_S = 300        # a delivered command without a result after this long is marked 'unconfirmed'
+COMMAND_STATUSES = Literal["pending", "delivered", "done", "failed", "expired", "unconfirmed"]
 ADMIN_ROLES = ("admin", "superAdmin", "Root")
 
 # ============================================================
@@ -43,6 +45,8 @@ ADMIN_ROLES = ("admin", "superAdmin", "Root")
 #          GET /devices/{slug}/state          last reported state, online flag, age   (read)
 #          POST /devices/{slug}/commands      queue a command                         (control)
 #          GET /devices/{slug}/commands/{id}  status of a command                     (read)
+# Admin:   GET /devices/{slug}/commands       the command log (who sent what, when, result), newest first,
+#                                             ?limit&before_id&status&action
 # Device:  POST /devices/{slug}/sync          state + results in, queued commands out (device token)
 #
 # Control implies read. Admins (admin, superAdmin, Root) hold every device permission.
@@ -122,6 +126,16 @@ def _command_out(cmd: DeviceCommand) -> dict:
     }
 
 
+def _command_log_out(cmd: DeviceCommand, username: Optional[str]) -> dict:
+    return {
+        **_command_out(cmd),
+        "params": cmd.params,
+        "user": {"id": cmd.user_id, "username": username},
+        "delivered_at": _iso(cmd.delivered_at),
+        "completed_at": _iso(cmd.completed_at),
+    }
+
+
 def _scopes(slug: str, level: str) -> set[str]:
     control = f"device:{slug}:control"
     return {control} if level == "control" else {f"device:{slug}:read", control}
@@ -148,6 +162,10 @@ def _expire_stale(db: Session, device: Device, now: datetime) -> None:
     for cmd in db.query(DeviceCommand).filter(DeviceCommand.device_id == device.id, DeviceCommand.status == "pending",
                                               DeviceCommand.expires_at <= now):
         cmd.status = "expired"
+    # Delivered but no result ever came back: it may or may not have run, so it is neither done nor failed.
+    for cmd in db.query(DeviceCommand).filter(DeviceCommand.device_id == device.id, DeviceCommand.status == "delivered",
+                                              DeviceCommand.delivered_at <= now - timedelta(seconds=RESULT_GRACE_S)):
+        cmd.status = "unconfirmed"
 
 
 def _watch(device: Device, now: datetime) -> None:
@@ -308,6 +326,37 @@ def queue_command(slug: str, body: CommandCreate, db: Session = Depends(get_db),
     return _command_out(cmd)
 
 
+@router.get("/{slug}/commands")
+def command_log(
+    slug: str,
+    limit: int = Query(50, ge=1, le=100),
+    before_id: Optional[int] = Query(None, ge=1),
+    status: Optional[COMMAND_STATUSES] = None,
+    action: Optional[str] = Query(None, min_length=1, max_length=32),
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    device = db.query(Device).filter(Device.slug == slug).first()
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+    _expire_stale(db, device, _now())
+    db.commit()
+    query = (db.query(DeviceCommand, User.username)
+             .outerjoin(User, User.id == DeviceCommand.user_id)
+             .filter(DeviceCommand.device_id == device.id))
+    if before_id:
+        query = query.filter(DeviceCommand.id < before_id)
+    if status:
+        query = query.filter(DeviceCommand.status == status)
+    if action:
+        query = query.filter(DeviceCommand.action == action)
+    rows = query.order_by(DeviceCommand.id.desc()).limit(limit + 1).all()
+    more = len(rows) > limit
+    rows = rows[:limit]
+    return {"items": [_command_log_out(cmd, username) for cmd, username in rows],
+            "next_before_id": rows[-1][0].id if more else None}
+
+
 @router.get("/{slug}/commands/{command_id}")
 def get_command(slug: str, command_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     device = _authorized_device(db, user, slug, "read")
@@ -332,7 +381,7 @@ def sync(slug: str, body: SyncBody, db: Session = Depends(get_db), device: Devic
         device.state = body.state
     for result in body.results:
         cmd = db.get(DeviceCommand, result.id)
-        if cmd and cmd.device_id == device.id and cmd.status == "delivered":
+        if cmd and cmd.device_id == device.id and cmd.status in ("delivered", "unconfirmed"):
             cmd.status = "done" if result.ok else "failed"
             cmd.result = result.message
             cmd.completed_at = now

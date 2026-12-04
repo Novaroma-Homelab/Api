@@ -268,3 +268,98 @@ def test_device_cannot_use_user_endpoints_and_users_cannot_sync(api):
     assert api.client.get('/v1/devices/discobox/state', headers={'Authorization': f'Bearer {token}'}).status_code in (401, 403)
     user_attempt = api.as_('admin').post('/v1/devices/discobox/sync', json={})
     assert user_attempt.status_code == 401
+
+
+# ---- command log ----------------------------------------------------------
+
+def add_command(api, slug='discobox', user='admin', action='next', status='pending', params=None, age_s=0, **extra):
+    """Insert a command row directly (the queue limit stops the endpoint from creating many at once)."""
+    device = api.db.query(Device).filter_by(slug=slug).one()
+    created = utcnow() - timedelta(seconds=age_s)
+    cmd = DeviceCommand(device_id=device.id, user_id=api.uid(user) if user else 9999, action=action, params=params,
+                        status=status, created_at=created, expires_at=created + timedelta(seconds=30), **extra)
+    api.db.add(cmd)
+    api.db.commit()
+    api.db.refresh(cmd)
+    return cmd
+
+
+def test_admin_reads_the_command_log_newest_first_with_who_and_what(api):
+    token = api.make_device()
+    api.grant('discobox', 'alice', 'control')
+    api.as_('alice').post('/v1/devices/discobox/commands', json={'action': 'louder'})
+    api.as_('root').post('/v1/devices/discobox/commands', json={'action': 'console', 'params': {'line': 'lights strip -c red'}})
+    api.sync('discobox', token)
+    log = api.as_('admin').get('/v1/devices/discobox/commands').json()
+    first, second = log['items']
+    assert (first['action'], first['user']['username'], first['params']) == ('console', 'root', {'line': 'lights strip -c red'})
+    assert (second['action'], second['user']['username'], second['params']) == ('louder', 'alice', None)
+    assert first['status'] == 'delivered' and first['delivered_at'] and first['created_at'] and first['expires_at']
+    assert log['next_before_id'] is None
+
+
+def test_log_shows_the_device_result_and_completion_time(api):
+    token = api.make_device()
+    cmd_id = api.as_('admin').post('/v1/devices/discobox/commands', json={'action': 'next'}).json()['id']
+    api.sync('discobox', token)
+    api.sync('discobox', token, {'results': [{'id': cmd_id, 'ok': False, 'message': 'busy'}]})
+    item = api.as_('admin').get('/v1/devices/discobox/commands').json()['items'][0]
+    assert (item['status'], item['result']) == ('failed', 'busy') and item['completed_at']
+
+
+def test_only_admins_can_read_the_log(api):
+    api.make_device()
+    api.grant('discobox', 'alice', 'control')
+    assert api.as_('alice').get('/v1/devices/discobox/commands').status_code == 403
+    api.current = None
+    assert api.client.get('/v1/devices/discobox/commands').status_code == 401
+
+
+def test_log_is_paged_with_a_cursor(api):
+    api.make_device()
+    ids = [add_command(api, age_s=100 - i).id for i in range(7)]
+    first = api.as_('admin').get('/v1/devices/discobox/commands', params={'limit': 3}).json()
+    assert [i['id'] for i in first['items']] == ids[::-1][:3] and first['next_before_id'] == ids[4]
+    second = api.as_('admin').get('/v1/devices/discobox/commands', params={'limit': 3, 'before_id': first['next_before_id']}).json()
+    assert [i['id'] for i in second['items']] == ids[::-1][3:6] and second['next_before_id'] == ids[1]
+    last = api.as_('admin').get('/v1/devices/discobox/commands', params={'limit': 3, 'before_id': second['next_before_id']}).json()
+    assert [i['id'] for i in last['items']] == ids[::-1][6:] and last['next_before_id'] is None
+
+
+def test_log_can_be_filtered_and_bounds_are_enforced(api):
+    api.make_device()
+    add_command(api, action='next', status='done')
+    add_command(api, action='louder', status='failed')
+    add_command(api, action='next', status='failed')
+    admin = api.as_('admin')
+    assert [i['action'] for i in admin.get('/v1/devices/discobox/commands', params={'status': 'failed'}).json()['items']] == ['next', 'louder']
+    assert len(admin.get('/v1/devices/discobox/commands', params={'action': 'next'}).json()['items']) == 2
+    assert len(admin.get('/v1/devices/discobox/commands', params={'status': 'failed', 'action': 'louder'}).json()['items']) == 1
+    for bad in ({'status': 'bogus'}, {'limit': 0}, {'limit': 101}, {'before_id': 0}):
+        assert admin.get('/v1/devices/discobox/commands', params=bad).status_code == 422
+
+
+def test_log_is_per_device_and_unknown_devices_are_404(api):
+    api.make_device('discobox')
+    api.make_device('killerbox', 'generic')
+    add_command(api, slug='discobox', action='next')
+    assert api.as_('admin').get('/v1/devices/killerbox/commands').json()['items'] == []
+    assert api.as_('admin').get('/v1/devices/nosuch/commands').status_code == 404
+
+
+def test_log_survives_a_deleted_sender_and_expires_stale_commands(api):
+    api.make_device()
+    add_command(api, user=None, action='stop', status='done')
+    add_command(api, action='next', status='pending', age_s=120)
+    by_action = {i['action']: i for i in api.as_('admin').get('/v1/devices/discobox/commands').json()['items']}
+    assert by_action['stop']['user'] == {'id': 9999, 'username': None}
+    assert by_action['next']['status'] == 'expired'
+
+
+def test_a_command_whose_result_never_came_back_is_marked_unconfirmed(api):
+    token = api.make_device()
+    cmd = add_command(api, status='delivered', age_s=1000, delivered_at=utcnow() - timedelta(seconds=900))
+    assert api.as_('admin').get(f'/v1/devices/discobox/commands/{cmd.id}').json()['status'] == 'unconfirmed'
+    assert api.as_('admin').get('/v1/devices/discobox/commands').json()['items'][0]['status'] == 'unconfirmed'
+    api.sync('discobox', token, {'results': [{'id': cmd.id, 'ok': True}]})        # a late result is still accepted
+    assert api.as_('admin').get(f'/v1/devices/discobox/commands/{cmd.id}').json()['status'] == 'done'

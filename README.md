@@ -284,9 +284,10 @@ A device is anything that calls in with its own token: a box such as the Discobo
 | admin | `PUT /v1/devices/{slug}/grants/{user_id}` | give a user `read`, `control` or `none` |
 | user | `GET /v1/devices/{slug}/state` | last state, `online`, `age_s` (needs read) |
 | user | `POST /v1/devices/{slug}/commands` | queue `{action, params?}` (needs control); `GET .../commands/{id}` shows its status |
+| admin | `GET /v1/devices/{slug}/commands` | the command log, newest first: who sent what, when, params and result. `?limit` (1-100, default 50), `?before_id` (cursor, use `next_before_id` from the answer), `?status`, `?action` |
 | device | `POST /v1/devices/{slug}/sync` | send `{state?, results?}`, get `{commands, next_sync_s}` |
 
-Control implies read, and admins hold every device permission. Queued commands expire after 30 seconds and are delivered exactly once, so a command sent while the device is offline never runs late. The reply tells the device how long to wait: 2 seconds while someone is watching or sending commands, otherwise its `expected_interval_s`. A device counts as offline after three missed intervals.
+Control implies read, and admins hold every device permission. Queued commands expire after 30 seconds and are delivered at most once, so a command sent while the device is offline never runs late. A command's status is `pending`, `delivered`, `done`, `failed`, `expired` (nobody fetched it in time) or `unconfirmed` (delivered, but no result came back within 5 minutes, so it may or may not have run; a late result still updates it). The reply tells the device how long to wait: 2 seconds while someone is watching or sending commands, otherwise its `expected_interval_s`. A device counts as offline after three missed intervals.
 
 ```bash
 # device side (token from POST /v1/devices/discobox/token)
