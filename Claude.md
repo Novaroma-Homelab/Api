@@ -29,6 +29,7 @@ app/
 ├── security.py      # Bearer token extraction, get_current_user, require_admin, require_super_admin, require_root
 ├── notifications.py # Email alerts for server errors and critical events
 ├── cors.py          # CORS origin allowlist (CORS_ALLOWED_ORIGINS), no wildcards
+├── templates/endpoints.html  # Public /endpoints page: tree of the OpenAPI document (plain JS, text-only DOM, tests in tests/js)
 ├── routes/v1.py     # The /v1 names: RENAMES table; builds /v1 routes from the same handlers as the unversioned paths
 ├── errors.py        # Error handlers: /v1 answers RFC 9457 problem+json, legacy paths keep {detail}
 ├── device_types.py  # DEVICE_TYPES: which commands each kind of device accepts
@@ -135,6 +136,9 @@ See `RATE_LIMITING.md` for comprehensive documentation.
 
 ### Health per part (`/v1` only)
 Each part (database, supervised tasks, every upstream API, every device) has its own state; the overall status is `down` only if a critical part (`HEALTH_CRITICAL`, default `database`) is down, `degraded` if anything else fails. Upstreams are judged passively: `app/health.py` wraps `httpx.AsyncClient.send` once, so every call is observed (5xx or network error = failure, 4xx = alive) and a per-API circuit breaker fails fast with 503 + Retry-After and probes again after a doubling cooldown. Calls through other clients (the `resend` package) are not observed. In `app/main.py` the `/health` endpoint function is named `health`, so the module is imported as `part_health`. Tests reset all health state before each test (`tests/conftest.py`).
+
+### Endpoint tree page
+`/endpoints` (`app/templates/endpoints.html`, one file, no dependencies) reads `/openapi.json` in the browser. `custom_openapi` in `app/main.py` adds `x-required-role` (public, user, admin, superAdmin, Root, device; derived from each route's dependencies by `route_role` in `app/routes/v1.py`) to every `/v1` operation and `x-successor` to deprecated ones, so a new endpoint shows up with its role automatically; put a plain sentence about any extra permission (like a device `read`/`control` grant) in the handler's docstring, it becomes the description. The page builds all text with `textContent` (never `innerHTML`): keep it that way. DOM tests: `tests/js/endpoints.test.js` (Node + jsdom), run by `tests/test_endpoints_page.py`; `make js-deps` installs jsdom. `/endpoints` is in the sitemap and indexable like `/docs`.
 
 ### Software and hardware are devices
 `software` and `hardware` entries are `Device` rows of type `software`/`hardware` (health, config and the two kill switches are columns on `devices`). `app/migrations.py` runs at startup: `ensure_columns` adds the new columns to a `devices` table an earlier release created, and `migrate_legacy_devices` copies the rows of the old `software`/`hardware` tables into devices (idempotent, old tables untouched, slug from `slugify`, legacy name kept in `Device.name`). `app/routes/legacy_devices.py` serves the old paths from devices through a factory: `Device.signal_active` is the old `is_active` (device-side signal), `Device.is_active` is the old `server_enabled` (server-side block), `last_seen` is `last_heartbeat`, `state` is `details`; only hardware has `config`. `tests/test_legacy_devices.py` pins the old behaviour. Kill switches and `config` on `PATCH /v1/devices/{slug}` and `DELETE` need superAdmin, like the old PUT/DELETE. Database changes must stay additive: add columns through `ensure_columns`.

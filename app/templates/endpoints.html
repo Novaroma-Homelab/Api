@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <title>Novaroma API - Endpoints</title>
+    <meta name="description" content="Every endpoint of the Novaroma API Gateway as a tree: select one to see who may call it, its parameters and its answers.">
+    <link rel="icon" type="image/webp" href="/logo.webp">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        /* Nova Roma design system: Standard theme, seasons and dark */
+        :root {
+            --bg: #f6f7fb; --main: #5e282c; --text: #190607; --accent: #eee3c9; --muted: #7e6e56;
+            --season: #eee3c9; --btn-pressed: #451d20;
+            --line: 2px; --hairline: 1px;
+            --font-sans: Roboto, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        }
+        body.spring { --bg: #fbf3f6; --muted: #8e6271; --season: #f5c2d6; }
+        body.summer { --bg: #fdf8ea; --muted: #836e42; --season: #ffd66b; }
+        body.autumn { --bg: #f8f0e6; --muted: #85664c; --season: #e8a63d; }
+        body.winter { --bg: #f1f5fa; --muted: #5c7084; --season: #bfdcf5; }
+        @media (prefers-color-scheme: dark) {
+            :root { --bg: #1b0e0f; --main: #eee3c9; --text: #fff8ea; --accent: #6e3338; --muted: #b7a68b; --season: #6e3338; --btn-pressed: #cfc2a3; }
+            body.spring { --bg: #1f0f14; --muted: #cfa6b6; --season: #6b2c43; }
+            body.summer { --bg: #1d1608; --muted: #cdb67e; --season: #5a4510; }
+            body.autumn { --bg: #1d1109; --muted: #cfa883; --season: #6a4513; }
+            body.winter { --bg: #0e1620; --muted: #9db6cc; --season: #25405c; }
+        }
+
+        body { font-family: var(--font-sans); line-height: 1.6; color: var(--main); background: var(--bg); min-height: 100vh; }
+        a { color: var(--main); }
+        a:hover { color: var(--muted); }
+        a:focus-visible, button:focus-visible, input:focus-visible, [role=treeitem]:focus-visible > .row {
+            outline: 3px solid var(--text); outline-offset: 2px;
+        }
+        [role=treeitem]:focus { outline: none; }
+        [hidden] { display: none !important; }
+        .container { max-width: 1280px; margin: 0 auto; padding: 1.5rem 2rem 2rem; }
+
+        .site-header { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding-bottom: 1rem; margin-bottom: 1.5rem; border-bottom: var(--line) solid var(--main); }
+        .site-header img { height: 48px; width: 48px; border-radius: 6px; }
+        .site-title { color: var(--text); font-weight: 600; line-height: 1.3; }
+        .site-sub { color: var(--muted); font-size: 0.75rem; }
+        .site-nav { margin-left: auto; display: flex; gap: 0.8rem; flex-wrap: wrap; align-items: center; }
+        .site-nav a, .season { padding: 0.3rem 1rem; border: var(--line) solid var(--main); border-radius: 999px; text-decoration: none; font-size: 0.9rem; }
+        .site-nav a:hover { background: var(--season); color: var(--main); }
+        .season { background: var(--season); font-weight: 600; }
+
+        h1 { color: var(--text); font-size: 2.5rem; line-height: 1.2; margin-bottom: 0.5rem; }
+        .lead { max-width: 640px; margin-bottom: 1.25rem; }
+
+        .controls { display: flex; flex-wrap: wrap; gap: 0.8rem 1.2rem; align-items: center; margin-bottom: 1rem; padding: 1rem; border: var(--line) solid var(--accent); border-radius: 26px; }
+        .controls label { font-size: 0.85rem; font-weight: 600; color: var(--text); }
+        #search { flex: 1 1 260px; min-width: 200px; padding: 0.4rem 1rem; font: inherit; color: var(--text); background: var(--bg); border: var(--line) solid var(--main); border-radius: 999px; }
+        #methods { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+        button { font: inherit; font-size: 0.85rem; padding: 0.3rem 1rem; color: var(--main); background: var(--bg); border: var(--line) solid var(--main); border-radius: 999px; cursor: pointer; transition: background-color 0.2s ease; }
+        button:hover { background: var(--season); }
+        button[aria-pressed=true] { background: var(--main); color: var(--bg); font-weight: 700; }
+        .check { display: flex; gap: 0.4rem; align-items: center; }
+
+        #error { margin-bottom: 1rem; padding: 1rem; border: var(--line) solid var(--main); border-radius: 21px; font-weight: 600; }
+
+        .layout { display: flex; gap: 1.5rem; align-items: flex-start; }
+        .tree-pane { flex: 1 1 380px; min-width: 0; padding: 1rem; border: var(--line) solid var(--accent); border-radius: 26px; max-height: 75vh; overflow: auto; }
+        .detail-pane { flex: 2 1 480px; min-width: 0; }
+        #tree, #tree ul { list-style: none; }
+        #tree ul[role=group] { margin-left: 1.1rem; padding-left: 0.4rem; border-left: var(--line) solid var(--accent); }
+        .row { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.6rem; border: var(--line) solid transparent; border-radius: 12px; cursor: pointer; transition: border-color 0.2s ease; }
+        .row:hover { border-color: var(--main); }
+        [aria-selected=true] > .row { background: var(--accent); border-color: var(--main); font-weight: 700; }
+        .twisty { width: 1.1rem; text-align: center; flex: none; }
+        .seg { font-family: var(--font-mono); font-size: 0.85rem; color: var(--text); overflow-wrap: anywhere; }
+        .count { margin-left: auto; font-size: 0.75rem; color: var(--muted); padding-left: 0.5rem; }
+        .methods-inline { display: inline-flex; gap: 0.25rem; flex-wrap: wrap; }
+
+        .pill { display: inline-block; padding: 0 0.6rem; border: var(--line) solid var(--main); border-radius: 999px; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; line-height: 1.5; }
+        .pill.get { background: var(--main); color: var(--bg); }
+        .pill.post { background: var(--accent); color: var(--main); }
+        .pill.put { background: var(--season); color: var(--main); }
+        .pill.patch, .pill.head { background: var(--bg); color: var(--main); }
+        .pill.delete { background: var(--btn-pressed); border-color: var(--btn-pressed); color: var(--bg); }
+
+        #detail h2 { color: var(--text); font-size: 1.3rem; margin-bottom: 0.25rem; overflow-wrap: anywhere; }
+        .path { font-family: var(--font-mono); }
+        .hint { color: var(--muted); padding: 1rem; border: var(--line) dashed var(--accent); border-radius: 21px; }
+        .op { margin: 1rem 0; padding: 1rem 1.25rem; border: var(--line) solid var(--accent); border-radius: 21px; }
+        .op > header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 0.5rem; }
+        .summary { color: var(--text); font-weight: 700; }
+        .role, .badge { font-size: 0.75rem; padding: 0 0.7rem; border: var(--hairline) solid var(--main); border-radius: 999px; }
+        .badge.deprecated { background: var(--season); font-weight: 700; }
+        .description { white-space: pre-wrap; font-size: 0.9rem; margin: 0.5rem 0; }
+        .op h3 { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text); margin: 0.9rem 0 0.3rem; }
+        table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+        th, td { text-align: left; vertical-align: top; padding: 0.3rem 0.6rem 0.3rem 0; border-bottom: var(--hairline) solid var(--accent); overflow-wrap: anywhere; }
+        td:first-child { font-family: var(--font-mono); color: var(--text); }
+        .req { font-weight: 700; }
+        .op ul { list-style: none; font-size: 0.85rem; }
+        .op li code, code { font-family: var(--font-mono); background: var(--accent); padding: 0.1rem 0.4rem; border-radius: 4px; font-size: 0.8rem; }
+        .actions { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; margin-top: 0.8rem; font-size: 0.85rem; }
+        #empty { margin-top: 0.5rem; padding: 0.5rem; color: var(--muted); }
+        .footer { margin-top: 2rem; padding-top: 1rem; border-top: var(--line) solid var(--main); font-size: 0.8rem; text-align: center; }
+
+        @media (max-width: 768px) {
+            .container { padding: 1rem; }
+            h1 { font-size: 1.8rem; }
+            .layout { flex-direction: column; }
+            .tree-pane, .detail-pane { width: 100%; flex: none; max-height: none; }
+            .site-nav { margin-left: 0; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .row, button { transition: none; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header class="site-header">
+        <img src="/logo.webp" alt="Novaroma Logo" width="48" height="48">
+        <div>
+            <div class="site-title">Novaroma-Homelab</div>
+            <div class="site-sub">API endpoints</div>
+        </div>
+        <nav class="site-nav" aria-label="Pages">
+            <a href="/">Home</a>
+            <a href="/docs">Swagger UI</a>
+            <a href="/redoc">ReDoc</a>
+            <span class="season" id="season"></span>
+        </nav>
+    </header>
+
+    <main>
+        <h1>Endpoints</h1>
+        <p class="lead">Every endpoint of the gateway as a tree. Select one to see who may call it, what it takes and what it answers. This page needs no login.</p>
+
+        <section class="controls" aria-label="Filters">
+            <label for="search">Search</label>
+            <input id="search" type="search" placeholder="path, summary or text" autocomplete="off">
+            <div id="methods" role="group" aria-label="Filter by method">
+                <button type="button" data-method="GET" aria-pressed="false">GET</button>
+                <button type="button" data-method="POST" aria-pressed="false">POST</button>
+                <button type="button" data-method="PUT" aria-pressed="false">PUT</button>
+                <button type="button" data-method="PATCH" aria-pressed="false">PATCH</button>
+                <button type="button" data-method="DELETE" aria-pressed="false">DELETE</button>
+            </div>
+            <label class="check"><input type="checkbox" id="show-deprecated"> Show unversioned paths (deprecated)</label>
+            <button type="button" id="expand-all">Expand all</button>
+            <button type="button" id="collapse-all">Collapse all</button>
+        </section>
+
+        <div id="error" role="alert" hidden>Could not load /openapi.json. Reload the page to try again.</div>
+
+        <div class="layout">
+            <nav class="tree-pane" aria-label="Endpoint tree">
+                <ul id="tree" role="tree" aria-label="API endpoints"></ul>
+                <p id="empty" hidden>No endpoints match your filters.</p>
+            </nav>
+            <section id="detail" class="detail-pane" aria-live="polite" aria-label="Endpoint details">
+                <p class="hint">Select an endpoint in the tree.</p>
+            </section>
+        </div>
+    </main>
+
+    <footer class="footer">Novaroma-Homelab &bull; <a href="https://novaroma-homelab.uk">novaroma-homelab.uk</a></footer>
+</div>
+
+<script>
+(function () {
+    'use strict';
+
+    // ---- season, like the other pages ---------------------------------------------------------------------------
+    var month = new Date().getMonth() + 1;
+    var season = month >= 3 && month <= 5 ? ['spring', 'Frühling'] : month >= 6 && month <= 8 ? ['summer', 'Sommer']
+               : month >= 9 && month <= 11 ? ['autumn', 'Herbst'] : ['winter', 'Winter'];
+    document.body.className = season[0];
+    document.getElementById('season').textContent = season[1];
+
+    var METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head'];
+    var ROLE_TEXT = {
+        'public': 'Public, no login', user: 'Any logged-in user', admin: 'admin or higher', superAdmin: 'superAdmin or higher',
+        Root: 'Root only', device: 'Device token (Authorization: Bearer dvc_...)'
+    };
+
+    var spec = null;
+    var roots = [];
+    var nodes = {};                 // key -> node
+    var state = { query: '', methods: new Set(), deprecated: false, expanded: new Set(), selected: null, tabbable: null };
+
+    var $ = function (id) { return document.getElementById(id); };
+    var treeEl = $('tree'), detailEl = $('detail');
+
+    // ---- build the tree from the OpenAPI document ---------------------------------------------------------------
+    function isParam(segment) { return segment.charAt(0) === '{'; }
+
+    function newNode(key, label, parent, root) {
+        var node = { key: key, label: label, parent: parent, root: root, children: [], ops: [], total: 0 };
+        nodes[key] = node;
+        return node;
+    }
+
+    function buildTree() {
+        roots = []; nodes = {};
+        var versioned = {}, unversioned = null;
+        Object.keys(spec.paths || {}).forEach(function (path) {
+            var segments = path.split('/').filter(Boolean);
+            var parent, depth = 0;
+            if (segments.length && /^v\d+$/.test(segments[0])) {
+                parent = versioned[segments[0]];
+                if (!parent) { parent = versioned[segments[0]] = newNode('/' + segments[0], segments[0], null, null); parent.versioned = true; roots.push(parent); }
+                depth = 1;
+            } else {
+                if (!unversioned) { unversioned = newNode('/', 'unversioned', null, null); unversioned.versioned = false; roots.push(unversioned); }
+                parent = unversioned;
+            }
+            var root = parent;
+            for (var i = depth; i < segments.length; i++) {
+                var key = '/' + segments.slice(0, i + 1).join('/');
+                var child = nodes[key];
+                if (!child) { child = newNode(key, segments[i], parent, root); parent.children.push(child); }
+                parent = child;
+            }
+            var operations = spec.paths[path];
+            Object.keys(operations).forEach(function (method) {
+                if (METHODS.indexOf(method) >= 0) parent.ops.push({ method: method, op: operations[method], path: path });
+            });
+            parent.ops.sort(function (a, b) { return METHODS.indexOf(a.method) - METHODS.indexOf(b.method); });
+        });
+        function order(node) {
+            node.children.sort(function (a, b) {
+                var pa = isParam(a.label), pb = isParam(b.label);
+                if (pa !== pb) return pa ? 1 : -1;                          // fixed names first, {parameters} last
+                return a.label < b.label ? -1 : a.label > b.label ? 1 : 0;
+            });
+            node.total = node.ops.length;
+            node.children.forEach(function (child) { order(child); node.total += child.total; });
+        }
+        roots.forEach(order);
+        roots.sort(function (a, b) { return (a.versioned === b.versioned) ? (a.label < b.label ? -1 : 1) : (a.versioned ? -1 : 1); });
+    }
+
+    // ---- what matches the filters ---------------------------------------------------------------------------------
+    function roleOf(op) { return op['x-required-role'] || (op.security && op.security.length ? 'user' : 'public'); }
+
+    function matches(entry) {
+        var op = entry.op;
+        if (op.deprecated && !state.deprecated) return false;
+        if (!op.deprecated && !entry.versioned && !state.deprecated) return false;     // unversioned paths follow the toggle
+        if (state.methods.size && !state.methods.has(entry.method)) return false;
+        if (!state.query) return true;
+        var hay = (entry.method + ' ' + entry.path + ' ' + (op.summary || '') + ' ' + (op.description || '') + ' ' +
+                   (op.tags || []).join(' ') + ' ' + (op.operationId || '')).toLowerCase();
+        return state.query.split(/\s+/).every(function (term) { return hay.indexOf(term) >= 0; });
+    }
+
+    function annotate(node) {
+        node.matching = node.ops.filter(function (entry) { entry.versioned = node.root ? node.root.versioned : node.versioned; return matches(entry); }).length;
+        node.visibleBelow = 0;
+        node.children.forEach(function (child) { annotate(child); node.visibleBelow += child.matching + child.visibleBelow; });
+    }
+
+    function filtering() { return state.query !== '' || state.methods.size > 0; }
+
+    function isExpanded(node) {
+        if (!node.children.length) return false;
+        if (filtering() && node.visibleBelow > 0) return true;
+        return state.expanded.has(node.key);
+    }
+
+    // ---- DOM helpers: text only, never markup ---------------------------------------------------------------------
+    function h(tag, attrs) {
+        var el = document.createElement(tag);
+        Object.keys(attrs || {}).forEach(function (name) {
+            if (name === 'text') el.textContent = attrs[name]; else if (attrs[name] !== null && attrs[name] !== undefined) el.setAttribute(name, attrs[name]);
+        });
+        for (var i = 2; i < arguments.length; i++) if (arguments[i]) el.appendChild(arguments[i]);
+        return el;
+    }
+
+    // Text with `code` spans: the pieces between backticks become <code>, everything is added as text.
+    function richText(tag, className, text) {
+        var el = h(tag, { 'class': className });
+        String(text).split('`').forEach(function (piece, index) {
+            if (!piece) return;
+            if (index % 2) el.appendChild(h('code', { text: piece })); else el.appendChild(document.createTextNode(piece));
+        });
+        return el;
+    }
+
+    function buildDom(node) {
+        var li = h('li', { role: 'treeitem', 'data-path': node.key, 'aria-selected': 'false', tabindex: '-1' });
+        var row = h('div', { 'class': 'row' });
+        row.appendChild(h('span', { 'class': 'twisty', 'aria-hidden': 'true' }));
+        row.appendChild(h('span', { 'class': 'seg', text: node.root === null ? node.label : node.label }));
+        var inline = h('span', { 'class': 'methods-inline' });
+        node.ops.forEach(function (entry) { inline.appendChild(h('span', { 'class': 'pill ' + entry.method, text: entry.method.toUpperCase() })); });
+        row.appendChild(inline);
+        row.appendChild(h('span', { 'class': 'count' }));
+        li.appendChild(row);
+        node.li = li;
+        if (node.children.length) {
+            var group = h('ul', { role: 'group' });
+            node.children.forEach(function (child) { group.appendChild(buildDom(child)); });
+            li.appendChild(group);
+            node.group = group;
+        }
+        return li;
+    }
+
+    // ---- show the current state -------------------------------------------------------------------------------------
+    function update() {
+        roots.forEach(annotate);
+        var anyVisible = false;
+        Object.keys(nodes).forEach(function (key) {
+            var node = nodes[key];
+            var visible = node.matching + node.visibleBelow > 0;
+            node.li.hidden = !visible;
+            if (visible && !node.parent) anyVisible = true;
+            var count = node.li.querySelector(':scope > .row .count');
+            count.textContent = visible ? String(node.matching + node.visibleBelow) : '';
+            var twisty = node.li.querySelector(':scope > .row .twisty');
+            if (node.children.length) {
+                var open = isExpanded(node);
+                node.li.setAttribute('aria-expanded', open ? 'true' : 'false');
+                node.group.hidden = !open;
+                twisty.textContent = open ? '▾' : '▸';
+            } else {
+                node.li.removeAttribute('aria-expanded');
+                twisty.textContent = '';
+            }
+            node.li.setAttribute('aria-selected', state.selected === node ? 'true' : 'false');
+        });
+        $('empty').hidden = anyVisible;
+        ensureTabbable();
+    }
+
+    function visibleItems() {
+        return Array.prototype.slice.call(treeEl.querySelectorAll('[role=treeitem]')).filter(function (li) {
+            for (var n = li; n && n !== treeEl; n = n.parentElement) if (n.hidden) return false;
+            return true;
+        });
+    }
+
+    function ensureTabbable() {
+        var items = visibleItems();
+        var current = state.tabbable && items.indexOf(state.tabbable.li) >= 0 ? state.tabbable : null;
+        if (!current && state.selected && items.indexOf(state.selected.li) >= 0) current = state.selected;
+        if (!current && items.length) current = nodes[items[0].dataset.path];
+        state.tabbable = current;
+        Object.keys(nodes).forEach(function (key) { nodes[key].li.setAttribute('tabindex', nodes[key] === current ? '0' : '-1'); });
+    }
+
+    function focusNode(node) {
+        state.tabbable = node;
+        ensureTabbable();
+        node.li.focus();
+    }
+
+    // ---- details --------------------------------------------------------------------------------------------------
+    function resolve(schema, depth) {
+        depth = depth || 0;
+        if (!schema || depth > 6) return schema || {};
+        if (schema.$ref) {
+            var name = schema.$ref.split('/').pop();
+            return resolve(((spec.components || {}).schemas || {})[name] || {}, depth + 1);
+        }
+        return schema;
+    }
+
+    function typeText(schema, depth) {
+        depth = depth || 0;
+        var s = resolve(schema, depth);
+        if (s.enum) return s.enum.join(' | ');
+        if (s.anyOf || s.oneOf) {
+            var parts = (s.anyOf || s.oneOf).map(function (x) { return typeText(x, depth + 1); }).filter(function (t) { return t !== 'null'; });
+            return parts.join(' or ') || 'any';
+        }
+        if (s.type === 'array') return 'list of ' + typeText(s.items || {}, depth + 1);
+        if (s.type === 'object' && s.properties) return 'object';
+        return (s.type || 'any') + (s.format ? ' (' + s.format + ')' : '');
+    }
+
+    function table(headings, rows) {
+        var drop = headings.map(function (name, i) { return name === 'Description' && rows.every(function (cells) { return !cells[i].text; }); });
+        headings = headings.filter(function (name, i) { return !drop[i]; });
+        rows = rows.map(function (cells) { return cells.filter(function (cell, i) { return !drop[i]; }); });
+        var t = h('table');
+        var head = h('tr');
+        headings.forEach(function (name) { head.appendChild(h('th', { scope: 'col', text: name })); });
+        t.appendChild(head);
+        rows.forEach(function (cells) {
+            var tr = h('tr');
+            cells.forEach(function (cell, index) {
+                var td = h('td', { text: cell.text });
+                if (cell.bold) td.className = 'req';
+                tr.appendChild(td);
+            });
+            t.appendChild(tr);
+        });
+        return t;
+    }
+
+    function fieldRows(schema) {
+        var s = resolve(schema);
+        var required = s.required || [];
+        return Object.keys(s.properties || {}).map(function (name) {
+            var field = s.properties[name];
+            var r = resolve(field);
+            return [{ text: name }, { text: typeText(field) }, { text: required.indexOf(name) >= 0 ? 'required' : 'optional', bold: required.indexOf(name) >= 0 },
+                    { text: field.description || r.description || '' }];
+        });
+    }
+
+    function operationCard(entry) {
+        var op = entry.op, role = roleOf(op);
+        var card = h('article', { 'class': 'op', 'data-method': entry.method });
+        var head = h('header');
+        head.appendChild(h('span', { 'class': 'pill ' + entry.method, text: entry.method.toUpperCase() }));
+        head.appendChild(h('span', { 'class': 'summary', text: op.summary || entry.path }));
+        head.appendChild(h('span', { 'class': 'role', text: ROLE_TEXT[role] || role }));
+        if (op.deprecated) head.appendChild(h('span', { 'class': 'badge deprecated', text: 'Deprecated' }));
+        card.appendChild(head);
+        if (op['x-successor']) {
+            var p = h('p', { 'class': 'description', text: 'Use instead: ' });
+            var link = h('a', { 'class': 'successor', href: '#' + op['x-successor'], text: op['x-successor'] });
+            link.addEventListener('click', function (event) { event.preventDefault(); selectByKey(op['x-successor'], true); });
+            p.appendChild(link);
+            card.appendChild(p);
+        }
+        if (op.description) card.appendChild(richText('p', 'description', op.description));
+
+        var params = (op.parameters || []).map(function (raw) { return resolve(raw); });
+        if (params.length) {
+            card.appendChild(h('h3', { text: 'Parameters' }));
+            card.appendChild(table(['Name', 'In', 'Type', 'Required', 'Description'], params.map(function (p) {
+                return [{ text: p.name }, { text: p['in'] }, { text: typeText(p.schema || {}) }, { text: p.required ? 'required' : 'optional', bold: !!p.required }, { text: p.description || '' }];
+            })));
+        }
+        var body = op.requestBody && op.requestBody.content;
+        if (body) {
+            var kind = Object.keys(body)[0];
+            card.appendChild(h('h3', { text: 'Request body (' + kind + ')' }));
+            var rows = fieldRows(body[kind].schema || {});
+            if (rows.length) card.appendChild(table(['Field', 'Type', 'Required', 'Description'], rows));
+            else card.appendChild(h('p', { 'class': 'description', text: typeText(body[kind].schema || {}) }));
+        }
+        card.appendChild(h('h3', { text: 'Responses' }));
+        var list = h('ul');
+        Object.keys(op.responses || {}).forEach(function (code) {
+            var li = h('li');
+            li.appendChild(h('code', { text: code }));
+            li.appendChild(document.createTextNode(' ' + ((op.responses[code] || {}).description || '')));
+            list.appendChild(li);
+        });
+        card.appendChild(list);
+        var tag = (op.tags && op.tags[0]) || 'default';
+        var actions = h('div', { 'class': 'actions' });
+        if (op.operationId) actions.appendChild(h('a', { 'class': 'docs', href: '/docs#/' + encodeURIComponent(tag) + '/' + encodeURIComponent(op.operationId), text: 'Open in Swagger UI' }));
+        card.appendChild(actions);
+        return card;
+    }
+
+    function showDetail(node) {
+        detailEl.textContent = '';
+        if (!node) { detailEl.appendChild(h('p', { 'class': 'hint', text: 'Select an endpoint in the tree.' })); return; }
+        var heading = h('h2');
+        heading.appendChild(h('span', { 'class': 'path', text: node.key === '/' ? 'unversioned paths' : node.key }));
+        detailEl.appendChild(heading);
+        if (!node.ops.length) {
+            detailEl.appendChild(h('p', { 'class': 'description', text: node.key === '/' || node.versioned !== undefined && !node.root
+                ? (node.total + ' operations below. Open a branch and select an endpoint.') : (node.total + ' operations below this path. Select a child to see details.') }));
+            return;
+        }
+        var copy = h('button', { type: 'button', text: 'Copy path' });
+        copy.addEventListener('click', function () {
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(node.key).then(function () { copy.textContent = 'Copied'; });
+        });
+        detailEl.appendChild(copy);
+        node.ops.forEach(function (entry) { detailEl.appendChild(operationCard(entry)); });
+    }
+
+    // ---- selecting ------------------------------------------------------------------------------------------------------
+    function select(node, opts) {
+        opts = opts || {};
+        state.selected = node;
+        if (opts.reveal) {
+            if (node.root && !node.root.versioned && !state.deprecated) { state.deprecated = true; $('show-deprecated').checked = true; }
+            for (var p = node.parent; p; p = p.parent) state.expanded.add(p.key);
+        }
+        showDetail(node);
+        update();
+        if (opts.hash !== false && window.history && history.replaceState) history.replaceState(null, '', '#' + encodeURI(node.key));
+        if (opts.focus) focusNode(node);
+    }
+
+    function selectByKey(key, focus) {
+        var node = nodes[key];
+        if (node) select(node, { reveal: true, focus: focus, hash: true });
+    }
+
+    function selectFromHash() {
+        var key = decodeURIComponent((window.location.hash || '').replace(/^#/, ''));
+        if (key && nodes[key]) select(nodes[key], { reveal: true, hash: false });
+    }
+
+    function toggle(node) {
+        if (!node.children.length) return;
+        if (state.expanded.has(node.key)) state.expanded.delete(node.key); else state.expanded.add(node.key);
+        update();
+    }
+
+    // ---- events ---------------------------------------------------------------------------------------------------------
+    treeEl.addEventListener('click', function (event) {
+        var li = event.target.closest('[role=treeitem]');
+        if (!li || !treeEl.contains(li)) return;
+        var node = nodes[li.dataset.path];
+        if (event.target.closest('.twisty')) { toggle(node); focusNode(node); return; }
+        select(node, { focus: true });
+    });
+
+    treeEl.addEventListener('keydown', function (event) {
+        var li = event.target.closest('[role=treeitem]');
+        if (!li) return;
+        var node = nodes[li.dataset.path], items = visibleItems(), index = items.indexOf(li), handled = true;
+        switch (event.key) {
+            case 'ArrowDown': if (index < items.length - 1) focusNode(nodes[items[index + 1].dataset.path]); break;
+            case 'ArrowUp': if (index > 0) focusNode(nodes[items[index - 1].dataset.path]); break;
+            case 'Home': focusNode(nodes[items[0].dataset.path]); break;
+            case 'End': focusNode(nodes[items[items.length - 1].dataset.path]); break;
+            case 'ArrowRight':
+                if (node.children.length && !isExpanded(node)) { state.expanded.add(node.key); update(); }
+                else if (node.children.length) {
+                    var first = node.children.filter(function (c) { return !c.li.hidden; })[0];
+                    if (first) focusNode(first);
+                }
+                break;
+            case 'ArrowLeft':
+                if (node.children.length && isExpanded(node)) { state.expanded.delete(node.key); update(); }
+                else if (node.parent) focusNode(node.parent);
+                break;
+            case 'Enter': case ' ': select(node, { focus: false }); break;
+            default: handled = false;
+        }
+        if (handled) event.preventDefault();
+    });
+
+    $('search').addEventListener('input', function (event) { state.query = event.target.value.trim().toLowerCase(); update(); });
+    $('methods').addEventListener('click', function (event) {
+        var button = event.target.closest('button[data-method]');
+        if (!button) return;
+        var method = button.dataset.method.toLowerCase(), on = !state.methods.has(method);
+        if (on) state.methods.add(method); else state.methods.delete(method);
+        button.setAttribute('aria-pressed', on ? 'true' : 'false');
+        update();
+    });
+    $('show-deprecated').addEventListener('change', function (event) { state.deprecated = event.target.checked; update(); });
+    $('expand-all').addEventListener('click', function () { Object.keys(nodes).forEach(function (key) { if (nodes[key].children.length) state.expanded.add(key); }); update(); });
+    $('collapse-all').addEventListener('click', function () {
+        state.expanded.clear();
+        roots.forEach(function (root) { state.expanded.add(root.key); });
+        update();
+    });
+    window.addEventListener('hashchange', selectFromHash);
+
+    // ---- load ---------------------------------------------------------------------------------------------------------
+    function ready(value) {
+        document.documentElement.dataset.ready = value;
+        document.dispatchEvent(new CustomEvent('endpoints:ready'));
+    }
+
+    fetch('/openapi.json', { headers: { Accept: 'application/json' } })
+        .then(function (response) { if (!response.ok) throw new Error('HTTP ' + response.status); return response.json(); })
+        .then(function (document_) {
+            spec = document_;
+            buildTree();
+            roots.forEach(function (root) { treeEl.appendChild(buildDom(root)); state.expanded.add(root.key); });
+            update();
+            selectFromHash();
+            ready('1');
+        })
+        .catch(function () { $('error').hidden = false; ready('error'); });
+})();
+</script>
+</body>
+</html>

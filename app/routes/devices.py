@@ -241,6 +241,7 @@ def _validate_command(user: User, device: Device, body: CommandCreate) -> None:
 # ============================================================
 @router.post("", status_code=201)
 def create_device(body: DeviceCreate, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    """Register a device. Admin. Types: discobox, generic, hardware, software."""
     if body.type not in DEVICE_TYPES:
         raise HTTPException(status_code=422, detail="Unknown device type")
     if db.query(Device).filter(Device.slug == body.slug).first():
@@ -254,6 +255,7 @@ def create_device(body: DeviceCreate, db: Session = Depends(get_db), admin: User
 
 @router.patch("/{slug}")
 def update_device(slug: str, body: DeviceUpdate, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    """Rename a device or change its interval (admin). Server-side block, device-side stop signal and config need a super admin."""
     device = db.query(Device).filter(Device.slug == slug).first()
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
@@ -270,6 +272,7 @@ def update_device(slug: str, body: DeviceUpdate, db: Session = Depends(get_db), 
 
 @router.delete("/{slug}", status_code=204)
 def delete_device(slug: str, db: Session = Depends(get_db), super_admin: User = Depends(require_super_admin)):
+    """Remove a device together with its commands and grants. Super admin."""
     device = db.query(Device).filter(Device.slug == slug).first()
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
@@ -279,6 +282,7 @@ def delete_device(slug: str, db: Session = Depends(get_db), super_admin: User = 
 
 @router.post("/{slug}/tokens", status_code=201)
 def issue_token(slug: str, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    """Issue or rotate the device token. It is shown once; only a hash is stored. Admin."""
     device = db.query(Device).filter(Device.slug == slug).first()
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
@@ -290,6 +294,7 @@ def issue_token(slug: str, db: Session = Depends(get_db), admin: User = Depends(
 
 @router.delete("/{slug}/tokens", status_code=204)
 def revoke_token(slug: str, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    """Revoke the device token: the device can no longer sync. Admin."""
     device = db.query(Device).filter(Device.slug == slug).first()
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
@@ -301,6 +306,7 @@ def revoke_token(slug: str, db: Session = Depends(get_db), admin: User = Depends
 @router.put("/{slug}/grants/{user_id}")
 def set_grant(slug: str, user_id: int, body: GrantBody, db: Session = Depends(get_db),
               admin: User = Depends(require_admin)):
+    """Give a user `read`, `control` or no access to one device. Admin."""
     if not db.query(Device).filter(Device.slug == slug).first():
         raise HTTPException(status_code=404, detail="Device not found")
     if not db.get(User, user_id):
@@ -320,6 +326,7 @@ def set_grant(slug: str, user_id: int, body: GrantBody, db: Session = Depends(ge
 @router.get("")
 def list_devices(type: Optional[str] = Query(None), db: Session = Depends(get_db),
                  user: User = Depends(get_current_user)):
+    """Devices you may read (admins: all). Optionally only one type."""
     if type is not None and type not in DEVICE_TYPES:
         raise HTTPException(status_code=422, detail="Unknown device type")
     query = db.query(Device).order_by(Device.slug)
@@ -333,12 +340,14 @@ def list_devices(type: Optional[str] = Query(None), db: Session = Depends(get_db
 
 @router.get("/{slug}")
 def get_device(slug: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """One device. Needs the `read` permission on it (admins always have it); `config` is shown to admins only."""
     device = _authorized_device(db, user, slug, "read")
     return _device_out(device, include_config=user.role in ADMIN_ROLES)
 
 
 @router.get("/{slug}/state")
 def get_state(slug: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Last reported state, health and whether the device is online. Needs the `read` permission on the device (admins always have it). Asking also makes the device sync faster for a minute."""
     device = _authorized_device(db, user, slug, "read")
     now = _now()
     _watch(device, now)
@@ -362,6 +371,7 @@ def get_state(slug: str, db: Session = Depends(get_db), user: User = Depends(get
 @router.post("/{slug}/commands", status_code=202)
 def queue_command(slug: str, body: CommandCreate, db: Session = Depends(get_db),
                   user: User = Depends(get_current_user)):
+    """Queue a command for the device. Needs the `control` permission on it (admins always have it). Commands expire after 30 seconds; `console` is Root only."""
     device = _authorized_device(db, user, slug, "control")
     if not device.is_active:
         raise HTTPException(status_code=409, detail="Device is disabled")
@@ -392,6 +402,7 @@ def command_log(
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
 ):
+    """The command log: who sent which command and when, with params and result. Admin."""
     device = db.query(Device).filter(Device.slug == slug).first()
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
@@ -415,6 +426,7 @@ def command_log(
 
 @router.get("/{slug}/commands/{command_id}")
 def get_command(slug: str, command_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Status of one command. Needs the `read` permission on the device."""
     device = _authorized_device(db, user, slug, "read")
     _expire_stale(db, device, _now())
     db.commit()
@@ -429,6 +441,7 @@ def get_command(slug: str, command_id: int, db: Session = Depends(get_db), user:
 # ============================================================
 @router.post("/{slug}/sync")
 def sync(slug: str, body: SyncBody, db: Session = Depends(get_db), device: Device = Depends(device_from_token)):
+    """Called by the device itself with its own device token (`Authorization: Bearer dvc_...`), never with a user login. Sends state, health, config and command results; the answer holds queued commands, the next poll interval, the `active` stop signal and the stored config."""
     if body.state is not None and _json_size(body.state) > MAX_STATE_BYTES:
         raise HTTPException(status_code=413, detail=f"State larger than {MAX_STATE_BYTES} bytes")
     if body.config is not None and _json_size(body.config) > MAX_CONFIG_BYTES:

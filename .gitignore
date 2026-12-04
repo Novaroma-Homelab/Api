@@ -59,3 +59,4 @@ Thumbs.db
 /.claude/
 /.github/*
 !/.github/workflows/
+node_modules/

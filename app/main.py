@@ -29,7 +29,7 @@ from app.routes.library import router as library_router
 from app.routes.email import router as email_router
 from app.routes.legacy_devices import software_router, hardware_router, legacy_settings_router
 from app.routes.auth import auth_router
-from app.routes.v1 import v1_router
+from app.routes.v1 import required_roles, successor, v1_router
 from app.routes.rate_limits import router as rate_limits_router
 from app.routes.pushcut import router as pushcut_router
 from app.routes.devices import router as devices_router
@@ -155,6 +155,13 @@ def custom_openapi():
         return app.openapi_schema
     schema = get_openapi(title=app.title, version=app.version, description=app.description, routes=app.routes)
     schema["info"]["x-logo"] = {"url": "/logo.webp", "altText": "Novaroma Logo", "backgroundColor": "#eee3c9"}
+    roles = required_roles()
+    for path, operations in schema["paths"].items():
+        for method, operation in operations.items():
+            if (method, path) in roles:
+                operation["x-required-role"] = roles[(method, path)]       # shown on /endpoints
+            if operation.get("deprecated"):
+                operation["x-successor"] = successor(path, method)
     app.openapi_schema = schema
     return schema
 
@@ -228,7 +235,7 @@ async def redoc_docs():
 # SEARCH ENGINES: only the homepage and the documentation are indexable
 # ============================================================
 SITE_URL = os.environ.get("SITE_URL", "https://api.novaroma-homelab.uk").rstrip("/")
-INDEXABLE_PATHS = {"/", "/docs", "/redoc"}
+INDEXABLE_PATHS = {"/", "/docs", "/redoc", "/endpoints"}
 NON_INDEXED_FILES = {"/robots.txt", "/sitemap.xml"}
 
 @app.get("/robots.txt", response_class=PlainTextResponse, include_in_schema=False)
@@ -239,7 +246,7 @@ async def robots_txt():
 
 @app.get("/sitemap.xml", include_in_schema=False)
 async def sitemap_xml():
-    urls = "".join(f"<url><loc>{SITE_URL}{path}</loc></url>" for path in ("/", "/docs", "/redoc"))
+    urls = "".join(f"<url><loc>{SITE_URL}{path}</loc></url>" for path in ("/", "/docs", "/redoc", "/endpoints"))
     xml = f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>'
     return Response(content=xml, media_type="application/xml")
 
@@ -259,6 +266,11 @@ async def root():
         return f.read()
 
 health_router = APIRouter()
+
+# Public, interactive tree of every endpoint (reads /openapi.json in the browser)
+@app.get("/endpoints", response_class=HTMLResponse, include_in_schema=False)
+async def endpoints_page():
+    return (Path(__file__).parent / "templates" / "endpoints.html").read_text(encoding="utf-8")
 
 #check if the Server is up
 @health_router.get("/health")

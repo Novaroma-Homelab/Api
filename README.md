@@ -33,6 +33,7 @@ A production-ready FastAPI gateway with 4-level role-based access control and co
 - 🐳 **Docker Ready** - Complete containerization with Docker Compose
 - ☁️ **Cloudflare Tunnel** - Secure public access without port forwarding
 - 📊 **Auto Documentation** - Interactive API docs with Swagger UI & ReDoc
+- 🌳 **Endpoint Tree** - Public page at `/endpoints`: every endpoint as a tree you can search, filter and select
 - 🗄️ **SQLite Database** - Lightweight user and config management with SQLAlchemy ORM
 
 ---
@@ -272,6 +273,12 @@ Full interactive documentation: https://api.novaroma-homelab.uk/docs
 The first user created at bootstrap is automatically assigned the `Root` role.
 
 ---
+
+## 🌳 Endpoint tree
+
+`/endpoints` is a public page (no login) that shows every endpoint as a tree built from `/openapi.json`: `v1` first, grouped by resource, with the method pills of each node. Select a node (click, or arrow keys and Enter) to see its operations: who may call it (public, any logged-in user, admin, superAdmin, Root, or a device token), parameters, request body fields, responses, a link into Swagger UI and, for deprecated paths, what to use instead. Search matches path, summary and description; the method buttons keep only branches that have that method; the checkbox adds the unversioned paths. A selection is a link: `/endpoints#/v1/devices/{slug}/sync`. The page follows the Nova Roma theme, seasons and dark mode, and works with the keyboard and screen readers.
+
+The roles and replacements come from the OpenAPI document (`x-required-role` on every `/v1` operation, derived from each route's dependencies, and `x-successor` on deprecated ones), so they cannot drift from the code. The page tests run in jsdom: `make js-deps` once (needs Node), then `make test`; without Node that one test is skipped, CI runs it.
 
 ## 🩺 Health per part (`/v1` only)
 

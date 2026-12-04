@@ -13,8 +13,10 @@ from app.deps import get_db
 from app.models import User
 from app.routes import Grade, email, geo, library, nasa, pushcut, rate_limits, telephone, weather
 from app.routes.auth import auth_router
+from app.routes.devices import device_from_token, router as devices_router
+from app.routes.health import router as health_router
 from app.routes.settings import apis, roles, users
-from app.security import require_admin
+from app.security import get_current_user, require_admin, require_root, require_super_admin
 
 # unversioned path -> path under /v1
 RENAMES = {
@@ -87,3 +89,46 @@ for _name, _source in (("users", users.router), ("apis", apis.router), ("roles",
     _clone(v1_router, _source, base="/settings", tags=[_name])
 v1_router.add_api_route("/users/{user_id}/active", set_user_active, methods=["PUT"], tags=["users"],
                         name="set_user_active")
+
+
+# ---- what the public endpoint page shows -----------------------------------------------------------------------
+_ROLE_OF = {get_current_user: "user", require_admin: "admin", require_super_admin: "superAdmin", require_root: "Root"}
+_RANK = {"user": 1, "admin": 2, "superAdmin": 3, "Root": 4}
+
+
+def _roles_in(dependant, found: set) -> None:
+    for dependency in dependant.dependencies:
+        if dependency.call is device_from_token:
+            found.add("device")
+        elif dependency.call in _ROLE_OF:
+            found.add(_ROLE_OF[dependency.call])
+        _roles_in(dependency, found)
+
+
+def route_role(route) -> str:
+    """public, user (any logged-in user), admin, superAdmin, Root, or device (a device token), from the route's
+    dependencies. Device permissions (read, control) are on top of this and are described in the docstrings."""
+    found: set = set()
+    _roles_in(route.dependant, found)
+    if "device" in found:
+        return "device"
+    return max(found, key=_RANK.get) if found else "public"
+
+
+def required_roles() -> dict:
+    """(method, /v1 path) -> role for every /v1 operation, for x-required-role in the OpenAPI document."""
+    roles = {}
+    for router, prefix in ((v1_router, ""), (devices_router, "/v1"), (health_router, "/v1")):
+        for route in router.routes:
+            for method in route.methods:
+                roles[(method.lower(), prefix + route.path_format)] = route_role(route)
+    return roles
+
+
+def successor(path: str, method: str) -> str:
+    """The /v1 path that replaces an unversioned path, for x-successor in the OpenAPI document."""
+    if path.startswith(("/hardware", "/software", "/settings/hardware", "/settings/software")):
+        return "/v1/devices"
+    if method == "post" and path.startswith("/settings/users/") and path.endswith(("/enable", "/disable")):
+        return "/v1/users/{user_id}/active"
+    return "/v1" + v1_path(path)

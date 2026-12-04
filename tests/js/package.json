@@ -1,0 +1,8 @@
+{
+  "name": "api-gateway-page-tests",
+  "private": true,
+  "description": "DOM tests for the public endpoint tree page (run by tests/test_endpoints_page.py)",
+  "devDependencies": {
+    "jsdom": "31.0.1"
+  }
+}
