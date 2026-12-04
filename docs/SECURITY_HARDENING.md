@@ -1,6 +1,6 @@
 # Security hardening review and deployment notes
 
-Scope: local review of `legacy/app`, based on commit
+Scope: local review of `app`, based on commit
 `baa64ada52d57b88017166afd872fbae93497bc1`. No production database,
 production environment, live authentication, paid provider request, commit, push,
 or deployment was performed. This is a bounded hardening patch, not a claim that
@@ -9,7 +9,7 @@ the service is fully secure. Parent/independent review is required before releas
 ## Confirmed findings and fixes
 
 Evidence below refers to **baseline** file lines at the above commit (not shifted
-lines in this patch). Regression tests are in `legacy/tests`.
+lines in this patch). Regression tests are in `tests`.
 
 | Finding | Baseline evidence | Change / regression coverage |
 |---|---|---|
@@ -33,7 +33,7 @@ Do not describe this as fixing a demonstrated SQLi, or as proving all SQL paths 
 ## Migration and release checklist (operator actions; not executed here)
 
 1. Review this diff and run the tests on a disposable copy. Install the updated
-   `legacy/requirements.txt` in a clean environment/image; do not reuse an old
+   `requirements.txt` in a clean environment/image; do not reuse an old
    environment containing python-jose/passlib. Dependencies are not fully locked;
    record/pin the release's resolved versions and re-audit before building.
 2. Schedule a maintenance stop of **all** old workers. Take an encrypted, consistent
@@ -179,9 +179,9 @@ Use a dedicated local Python 3.12 virtualenv (not the global environment):
 
 ```sh
 python -m venv /path/to/disposable-venv
-/path/to/disposable-venv/bin/pip install -r legacy/requirements.txt pytest pip-audit
-/path/to/disposable-venv/bin/pytest legacy/tests -q
-/path/to/disposable-venv/bin/python -m compileall -q legacy/app
+/path/to/disposable-venv/bin/pip install -r requirements.txt pytest pip-audit
+/path/to/disposable-venv/bin/pytest tests -q
+/path/to/disposable-venv/bin/python -m compileall -q app
 /path/to/disposable-venv/bin/pip-audit --local
 git diff --check
 ```
@@ -201,7 +201,7 @@ not claims of previously failing vulnerabilities. One test dependency warning
 (Starlette TestClient prefers httpx2) is non-fatal; runtime uses HTTPX and no package
 switch solely to silence the warning was made.
 
-Final local verification: `pytest legacy/tests -q` returned **48 passed, 1 warning
-in 8.48s**; `compileall -q legacy/app` and `git diff --check` exited successfully;
+Final local verification: `pytest tests -q` returned **48 passed, 1 warning
+in 8.48s**; `compileall -q app` and `git diff --check` exited successfully;
 `pip-audit --local` returned **No known vulnerabilities found** in the dedicated
 Python 3.12 test environment. No staging/production release acceptance is implied.
