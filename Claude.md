@@ -227,6 +227,27 @@ uvicorn app.main:app --reload --port 8080
 
 Make sure `data/` directory exists at the project root for the local SQLite file.
 
+## Development workflow (test-first)
+
+Every change starts with a failing test (red, green, refactor):
+
+1. **Red** - write a test in `tests/` for the new behaviour and run it. It must fail for the right reason.
+2. **Green** - write the smallest code that makes it pass.
+3. **Refactor** - clean up while the suite stays green.
+
+```bash
+pip install -r requirements-dev.txt
+make test   # whole suite once
+make tdd    # re-run on every save, stop at first failure, failed tests first
+make cov    # coverage with the untested lines (baseline when added: 60%)
+```
+
+Rules:
+- Tests are offline. `tests/conftest.py` sets a disposable database and dummy keys; never use real keys or the network. Fake upstreams with `httpx.MockTransport` (see `tests/test_upstream_security.py`).
+- A bug fix starts with a test that reproduces it.
+- A new endpoint needs tests for success, 401/403, validation (422) and the error format. New `/v1` endpoints answer errors as `application/problem+json`; legacy paths keep their old bodies.
+- Never put real credentials in a test or assert on a secret's value; check that canary strings are not echoed.
+
 ## Testing Endpoints
 
 ```bash

@@ -162,6 +162,10 @@ curl "http://localhost:8080/weather?city=London" \
   -H "Authorization: Bearer YOUR_TOKEN"
 ```
 
+### API versioning
+
+Every endpoint below is also available under `/v1` (for example `GET /v1/weather`). The unversioned paths still work but are **deprecated**: they answer with `Deprecation` and `Link: </v1/...>; rel="successor-version"` headers, and OpenAPI marks them deprecated. Errors on `/v1` use [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) `application/problem+json` (`type`, `title`, `status`, `detail`); unversioned paths keep their old `{"detail": ...}` bodies. `/health` stays available at both paths.
+
 ### API Endpoints
 
 **Authentication**
@@ -250,6 +254,18 @@ The first user created at bootstrap is automatically assigned the `Root` role.
 
 ---
 
+## 🚦 CI and optional auto-deploy
+
+`.github/workflows/ci.yml` runs the tests and a Docker build on every pull request and every push to `master`. No secrets are needed: the tests run offline.
+
+Auto-deploy is **off** until you turn it on. It runs on a self-hosted GitHub runner on your home server (outbound connection only, no open ports), only for pushes to `master` after the tests pass:
+
+1. On the server, add a self-hosted runner with the label `homelab` (repo Settings, Actions, Runners).
+2. Keep your real `.env` on the server, for example `/opt/api-gateway/.env`. It is never stored in GitHub and never baked into the image.
+3. Repo Settings, Secrets and variables, Actions, **Variables**: `DEPLOY_ENABLED=true`, `DEPLOY_ENV_FILE=/opt/api-gateway/.env`, and `COMPOSE_PROJECT=<name of your running stack>` (find it with `docker compose ls`). The database is kept in the volume `<project>_gateway-data`, so a wrong name starts with an empty database.
+4. Optional: Settings, Environments, `production`, add required reviewers to approve each deploy.
+5. Self-hosted runners should not run code from strangers: set Actions to require approval for all outside collaborators.
+
 ## ☁️ Cloudflare Tunnel Setup
 
 1. Go to **Cloudflare Zero Trust** → **Networks** → **Tunnels**
@@ -319,7 +335,7 @@ The first user created at bootstrap is automatically assigned the `Root` role.
 
 ## 🛡️ Security
 
-Before deploying, follow the **[security hardening and migration checklist](legacy/docs/SECURITY_HARDENING.md)**. These changes have not been deployed automatically; this is not a guarantee that the service has no vulnerabilities.
+Before deploying, follow the **[security hardening and migration checklist](docs/SECURITY_HARDENING.md)**. These changes have not been deployed automatically; this is not a guarantee that the service has no vulnerabilities.
 
 - **API keys** - Stored server-side; restrict log access and redact infrastructure logs.
 - **Password hashing** - Argon2id with a random per-password salt and separate HMAC pepper; legacy bcrypt hashes migrate on successful login.

@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: python -m compileall -q app
+      # Tests are offline: tests/conftest.py sets a disposable database and dummy keys, so no secrets are needed here.
+      - run: python -m pytest -q --cov=app --cov-report=term-missing
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t api-gateway:ci .
+
+  # Optional deploy, off until the repository variable DEPLOY_ENABLED is "true".
+  # Runs on a self-hosted runner on the home server (label: homelab), so nothing reaches into the home network.
+  # Only pushes to master get here, never pull requests. The server's .env stays on the server;
+  # the repository variable DEPLOY_ENV_FILE holds its path (for example /opt/api-gateway/.env).
+  # COMPOSE_PROJECT must be the compose project name of the running stack: the database lives in the
+  # volume "<project>_gateway-data", so a different name would start with an empty database.
+  deploy:
+    needs: [test, docker]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: [self-hosted, homelab]
+    environment: production
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the server's env file
+        env:
+          DEPLOY_ENV_FILE: ${{ vars.DEPLOY_ENV_FILE }}
+          COMPOSE_PROJECT: ${{ vars.COMPOSE_PROJECT }}
+        run: |
+          test -n "$COMPOSE_PROJECT" || { echo "Set the repository variable COMPOSE_PROJECT"; exit 1; }
+          test -f "$DEPLOY_ENV_FILE" || { echo "DEPLOY_ENV_FILE does not point to a file on this runner"; exit 1; }
+          cp "$DEPLOY_ENV_FILE" .env
+      - name: Build and restart
+        env:
+          COMPOSE_PROJECT: ${{ vars.COMPOSE_PROJECT }}
+        run: docker compose -p "$COMPOSE_PROJECT" up -d --build --remove-orphans
+      - name: Wait for the gateway to be healthy
+        env:
+          COMPOSE_PROJECT: ${{ vars.COMPOSE_PROJECT }}
+        run: |
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8080/health && exit 0
+            sleep 2
+          done
+          docker compose -p "$COMPOSE_PROJECT" logs --tail 50 api-gateway
+          exit 1
+      - name: Remove the copied env file
+        if: always()
+        run: rm -f .env
