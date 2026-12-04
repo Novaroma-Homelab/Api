@@ -1,0 +1,357 @@
+# ============================================================
+# IMPORTS
+# ============================================================
+import hashlib
+import hmac
+import json
+import secrets
+from datetime import datetime, timedelta, timezone
+from typing import Literal, Optional
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.deps import get_db
+from app.device_types import DEVICE_TYPES
+from app.models import Device, DeviceCommand, User, UserGrant
+from app.security import get_current_user, require_admin
+
+# ============================================================
+# ROUTER SETUP
+# ============================================================
+router = APIRouter(prefix="/devices", tags=["devices"])
+
+COMMAND_TTL_S = 30          # a queued command that nobody fetched in time is dropped, never run late
+MAX_PENDING_COMMANDS = 5
+MAX_COMMANDS_PER_SYNC = 8
+MAX_STATE_BYTES = 2048
+WATCH_FOR_S = 60            # after a user looked or sent a command, the device is told to sync fast
+FAST_SYNC_S = 2
+MAX_CONSOLE_LINE = 120
+ADMIN_ROLES = ("admin", "superAdmin", "Root")
+
+# ============================================================
+# ROUTE SCHEMA
+# ============================================================
+# Admin:   POST /devices                      register a device
+#          PATCH /devices/{slug}              rename, enable/disable, change expected interval
+#          POST /devices/{slug}/token         issue or rotate the device token (shown once)
+#          DELETE /devices/{slug}/token       revoke the token
+#          PUT /devices/{slug}/grants/{uid}   give a user read / control / none
+# User:    GET /devices                       devices the user may read
+#          GET /devices/{slug}/state          last reported state, online flag, age   (read)
+#          POST /devices/{slug}/commands      queue a command                         (control)
+#          GET /devices/{slug}/commands/{id}  status of a command                     (read)
+# Device:  POST /devices/{slug}/sync          state + results in, queued commands out (device token)
+#
+# Control implies read. Admins (admin, superAdmin, Root) hold every device permission.
+# ============================================================
+
+# ============================================================
+# PYDANTIC MODELS
+# ============================================================
+class DeviceCreate(BaseModel):
+    slug: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,48}$")
+    name: str = Field(min_length=1, max_length=100)
+    type: str
+    expected_interval_s: int = Field(30, ge=5, le=3600)
+
+
+class DeviceUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    is_active: Optional[bool] = None
+    expected_interval_s: Optional[int] = Field(None, ge=5, le=3600)
+
+
+class GrantBody(BaseModel):
+    level: Literal["read", "control", "none"]
+
+
+class CommandCreate(BaseModel):
+    action: str = Field(min_length=1, max_length=32)
+    params: Optional[dict] = None
+
+
+class SyncResult(BaseModel):
+    id: int
+    ok: bool
+    message: Optional[str] = Field(None, max_length=200)
+
+
+class SyncBody(BaseModel):
+    state: Optional[dict] = None
+    results: list[SyncResult] = Field(default_factory=list, max_length=MAX_COMMANDS_PER_SYNC)
+
+
+# ============================================================
+# HELPERS
+# ============================================================
+def _now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _iso(value: Optional[datetime]) -> Optional[str]:
+    return value.isoformat() + "Z" if value else None
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _device_out(device: Device) -> dict:
+    return {
+        "slug": device.slug,
+        "name": device.name,
+        "type": device.type,
+        "is_active": device.is_active,
+        "expected_interval_s": device.expected_interval_s,
+        "last_seen": _iso(device.last_seen),
+        "has_token": bool(device.token_hash),
+    }
+
+
+def _command_out(cmd: DeviceCommand) -> dict:
+    return {
+        "id": cmd.id,
+        "action": cmd.action,
+        "status": cmd.status,
+        "result": cmd.result,
+        "created_at": _iso(cmd.created_at),
+        "expires_at": _iso(cmd.expires_at),
+    }
+
+
+def _scopes(slug: str, level: str) -> set[str]:
+    control = f"device:{slug}:control"
+    return {control} if level == "control" else {f"device:{slug}:read", control}
+
+
+def _has_scope(db: Session, user: User, slug: str, level: str) -> bool:
+    if user.role in ADMIN_ROLES:
+        return True
+    grant = db.query(UserGrant).filter(UserGrant.user_id == user.id, UserGrant.scope.in_(_scopes(slug, level))).first()
+    return grant is not None
+
+
+def _authorized_device(db: Session, user: User, slug: str, level: str) -> Device:
+    # Users without the permission always get 403, so they cannot probe which devices exist.
+    if not _has_scope(db, user, slug, level):
+        raise HTTPException(status_code=403, detail="Missing permission for this device")
+    device = db.query(Device).filter(Device.slug == slug).first()
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+    return device
+
+
+def _expire_stale(db: Session, device: Device, now: datetime) -> None:
+    for cmd in db.query(DeviceCommand).filter(DeviceCommand.device_id == device.id, DeviceCommand.status == "pending",
+                                              DeviceCommand.expires_at <= now):
+        cmd.status = "expired"
+
+
+def _watch(device: Device, now: datetime) -> None:
+    if not device.watched_until or device.watched_until < now + timedelta(seconds=WATCH_FOR_S // 2):
+        device.watched_until = now + timedelta(seconds=WATCH_FOR_S)
+
+
+def device_from_token(
+    slug: str,
+    authorization: Optional[str] = Header(None),
+    db: Session = Depends(get_db),
+) -> Device:
+    """The device authenticates with its own bearer token; user logins never work here and vice versa."""
+    token = authorization[7:].strip() if authorization and authorization.startswith("Bearer ") else ""
+    device = db.query(Device).filter(Device.slug == slug).first()
+    stored = device.token_hash if device and device.token_hash else ""
+    # Compare even when nothing matches, so a missing device or token costs the same as a wrong one.
+    matches = hmac.compare_digest(_hash(token), stored or "0" * 64)
+    if not (matches and token and stored):
+        raise HTTPException(status_code=401, detail="Invalid device token", headers={"WWW-Authenticate": "Bearer"})
+    if not device.is_active:
+        raise HTTPException(status_code=403, detail="Device is disabled")
+    return device
+
+
+def _validate_command(user: User, device: Device, body: CommandCreate) -> None:
+    spec = DEVICE_TYPES.get(device.type, DEVICE_TYPES["generic"])
+    if body.action in spec["root_commands"]:
+        if user.role != "Root":
+            raise HTTPException(status_code=403, detail="Root only")
+    elif body.action not in spec["commands"]:
+        raise HTTPException(status_code=422, detail=f"Unknown command for a {device.type} device")
+    if body.action == "console":
+        line = (body.params or {}).get("line")
+        if (not isinstance(line, str) or not 1 <= len(line) <= MAX_CONSOLE_LINE
+                or any(ord(ch) < 32 or ord(ch) == 127 for ch in line)):
+            raise HTTPException(status_code=422, detail="console needs params.line (1-120 printable characters)")
+        body.params = {"line": line}
+    elif body.params:
+        raise HTTPException(status_code=422, detail="This command takes no params")
+
+
+# ============================================================
+# ENDPOINTS: registry (admin)
+# ============================================================
+@router.post("", status_code=201)
+def create_device(body: DeviceCreate, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    if body.type not in DEVICE_TYPES:
+        raise HTTPException(status_code=422, detail="Unknown device type")
+    if db.query(Device).filter(Device.slug == body.slug).first():
+        raise HTTPException(status_code=409, detail="A device with this slug already exists")
+    device = Device(slug=body.slug, name=body.name, type=body.type, expected_interval_s=body.expected_interval_s)
+    db.add(device)
+    db.commit()
+    db.refresh(device)
+    return _device_out(device)
+
+
+@router.patch("/{slug}")
+def update_device(slug: str, body: DeviceUpdate, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    device = db.query(Device).filter(Device.slug == slug).first()
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+    for field, value in body.model_dump(exclude_none=True).items():
+        setattr(device, field, value)
+    db.commit()
+    return _device_out(device)
+
+
+@router.post("/{slug}/token")
+def issue_token(slug: str, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    device = db.query(Device).filter(Device.slug == slug).first()
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+    token = "dvc_" + secrets.token_urlsafe(32)
+    device.token_hash = _hash(token)
+    db.commit()
+    return {"slug": slug, "token": token}
+
+
+@router.delete("/{slug}/token", status_code=204)
+def revoke_token(slug: str, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    device = db.query(Device).filter(Device.slug == slug).first()
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+    device.token_hash = None
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.put("/{slug}/grants/{user_id}")
+def set_grant(slug: str, user_id: int, body: GrantBody, db: Session = Depends(get_db),
+              admin: User = Depends(require_admin)):
+    if not db.query(Device).filter(Device.slug == slug).first():
+        raise HTTPException(status_code=404, detail="Device not found")
+    if not db.get(User, user_id):
+        raise HTTPException(status_code=404, detail="User not found")
+    db.query(UserGrant).filter(UserGrant.user_id == user_id,
+                               UserGrant.scope.in_({f"device:{slug}:read", f"device:{slug}:control"})
+                               ).delete(synchronize_session=False)
+    if body.level != "none":
+        db.add(UserGrant(user_id=user_id, scope=f"device:{slug}:{body.level}"))
+    db.commit()
+    return {"slug": slug, "user_id": user_id, "level": body.level}
+
+
+# ============================================================
+# ENDPOINTS: users
+# ============================================================
+@router.get("")
+def list_devices(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    devices = db.query(Device).order_by(Device.slug).all()
+    if user.role in ADMIN_ROLES:
+        return [_device_out(d) for d in devices]
+    granted = {g.scope[len("device:"):g.scope.rfind(":")]
+               for g in db.query(UserGrant).filter(UserGrant.user_id == user.id, UserGrant.scope.like("device:%"))}
+    return [_device_out(d) for d in devices if d.slug in granted]
+
+
+@router.get("/{slug}/state")
+def get_state(slug: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    device = _authorized_device(db, user, slug, "read")
+    now = _now()
+    _watch(device, now)
+    db.commit()
+    age = (now - device.last_seen).total_seconds() if device.last_seen else None
+    return {
+        "slug": device.slug,
+        "type": device.type,
+        "is_active": device.is_active,
+        "online": age is not None and age <= 3 * device.expected_interval_s,
+        "last_seen": _iso(device.last_seen),
+        "age_s": None if age is None else round(age, 1),
+        "state": device.state,
+    }
+
+
+@router.post("/{slug}/commands", status_code=202)
+def queue_command(slug: str, body: CommandCreate, db: Session = Depends(get_db),
+                  user: User = Depends(get_current_user)):
+    device = _authorized_device(db, user, slug, "control")
+    if not device.is_active:
+        raise HTTPException(status_code=409, detail="Device is disabled")
+    _validate_command(user, device, body)
+    now = _now()
+    _expire_stale(db, device, now)
+    pending = db.query(DeviceCommand).filter(DeviceCommand.device_id == device.id,
+                                             DeviceCommand.status == "pending").count()
+    if pending >= MAX_PENDING_COMMANDS:
+        raise HTTPException(status_code=429, detail="Too many queued commands for this device",
+                            headers={"Retry-After": str(COMMAND_TTL_S)})
+    cmd = DeviceCommand(device_id=device.id, user_id=user.id, action=body.action, params=body.params,
+                        status="pending", created_at=now, expires_at=now + timedelta(seconds=COMMAND_TTL_S))
+    db.add(cmd)
+    _watch(device, now)
+    db.commit()
+    db.refresh(cmd)
+    return _command_out(cmd)
+
+
+@router.get("/{slug}/commands/{command_id}")
+def get_command(slug: str, command_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    device = _authorized_device(db, user, slug, "read")
+    _expire_stale(db, device, _now())
+    db.commit()
+    cmd = db.get(DeviceCommand, command_id)
+    if not cmd or cmd.device_id != device.id:
+        raise HTTPException(status_code=404, detail="Command not found")
+    return _command_out(cmd)
+
+
+# ============================================================
+# ENDPOINTS: the device itself
+# ============================================================
+@router.post("/{slug}/sync")
+def sync(slug: str, body: SyncBody, db: Session = Depends(get_db), device: Device = Depends(device_from_token)):
+    if body.state is not None and len(json.dumps(body.state, separators=(",", ":")).encode()) > MAX_STATE_BYTES:
+        raise HTTPException(status_code=413, detail=f"State larger than {MAX_STATE_BYTES} bytes")
+    now = _now()
+    device.last_seen = now
+    if body.state is not None:
+        device.state = body.state
+    for result in body.results:
+        cmd = db.get(DeviceCommand, result.id)
+        if cmd and cmd.device_id == device.id and cmd.status == "delivered":
+            cmd.status = "done" if result.ok else "failed"
+            cmd.result = result.message
+            cmd.completed_at = now
+    _expire_stale(db, device, now)
+    queued = (db.query(DeviceCommand)
+              .filter(DeviceCommand.device_id == device.id, DeviceCommand.status == "pending")
+              .order_by(DeviceCommand.id).limit(MAX_COMMANDS_PER_SYNC).all())
+    commands = []
+    for cmd in queued:
+        # Claim the row with a conditional update so two overlapping syncs can never both deliver it.
+        claimed = (db.query(DeviceCommand)
+                   .filter(DeviceCommand.id == cmd.id, DeviceCommand.status == "pending")
+                   .update({"status": "delivered", "delivered_at": now}, synchronize_session=False))
+        if not claimed:
+            continue
+        item = {"id": cmd.id, "action": cmd.action}
+        if cmd.params:
+            item["params"] = cmd.params
+        commands.append(item)
+    watched = device.watched_until is not None and device.watched_until > now
+    db.commit()
+    return {"commands": commands, "next_sync_s": FAST_SYNC_S if watched else device.expected_interval_s}

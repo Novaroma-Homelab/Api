@@ -1,6 +1,6 @@
 from typing import Optional
 from datetime import datetime
-from sqlalchemy import String, Boolean, Integer, DateTime, JSON
+from sqlalchemy import String, Boolean, Integer, DateTime, JSON, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db import Base
 
@@ -67,3 +67,46 @@ class Hardware(Base):
     details: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)  # runtime health details
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)        # device-side signal (device blocks itself)
     server_enabled: Mapped[bool] = mapped_column(Boolean, default=True)   # server-side blocking (API returns 503)
+
+
+class Device(Base):
+    """Anything that calls in with its own token: a box, a phone app, a service."""
+    __tablename__ = "devices"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    slug: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    type: Mapped[str] = mapped_column(String(30))  # key of app.device_types.DEVICE_TYPES
+    token_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)  # sha256 of the token, never the token
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    expected_interval_s: Mapped[int] = mapped_column(Integer, default=30)
+    last_seen: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    watched_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)  # a user is looking: sync fast
+    state: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+
+
+class DeviceCommand(Base):
+    """Queued command for a device; doubles as the audit log of who sent what."""
+    __tablename__ = "device_commands"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    device_id: Mapped[int] = mapped_column(Integer, index=True)
+    user_id: Mapped[int] = mapped_column(Integer)
+    action: Mapped[str] = mapped_column(String(32))
+    params: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    status: Mapped[str] = mapped_column(String(12), default="pending")  # pending, delivered, done, failed, expired
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    delivered_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    result: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+
+
+class UserGrant(Base):
+    """Per-user permission such as device:discobox:read or device:discobox:control."""
+    __tablename__ = "user_grants"
+    __table_args__ = (UniqueConstraint("user_id", "scope"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, index=True)
+    scope: Mapped[str] = mapped_column(String(80))

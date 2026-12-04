@@ -127,7 +127,7 @@ Copy `.env.example` to `.env` and configure. All API keys follow a consistent pa
 | `SENDER_DOMAIN` | Verified domain for senders (must be verified in Resend) | ✅ |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Cloudflare Tunnel token | Optional |
 | `DB_URL` | SQLAlchemy DB URL (defaults to `./data/gateway.db`) | Optional |
-| `CORS_ALLOWED_ORIGINS` | Comma-separated exact origins allowed to call the API from a browser. Default: `https://novaroma-homelab.uk,https://svenja.novaroma-homelab.uk`. No wildcards or paths; set empty to disable CORS. Only `GET`, `POST` and `OPTIONS` are allowed cross-origin, credentials (cookies) are never sent | Optional |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated exact origins allowed to call the API from a browser. Default: `https://novaroma-homelab.uk,https://svenja.novaroma-homelab.uk,https://discobox.novaroma-homelab.uk`. No wildcards or paths; set empty to disable CORS. Only `GET`, `POST` and `OPTIONS` are allowed cross-origin, credentials (cookies) are never sent | Optional |
 
 **⚠️ NEVER commit `.env` to Git!** It's already in `.gitignore`.
 
@@ -253,6 +253,28 @@ Full interactive documentation: https://api.novaroma-homelab.uk/docs
 The first user created at bootstrap is automatically assigned the `Root` role.
 
 ---
+
+## 🔌 Devices (`/v1` only)
+
+A device is anything that calls in with its own token: a box such as the Discobox, a phone app, or a service. Each has a type that decides which commands it accepts (`discobox`: `start stop next prev louder quieter`, plus `console` for Root; `generic`: none, it only reports). Devices never open a port: they push their state and fetch queued commands.
+
+| Who | Call | What |
+|---|---|---|
+| admin | `POST /v1/devices` | register `{slug, name, type, expected_interval_s}` |
+| admin | `POST /v1/devices/{slug}/token` | issue or rotate the device token (shown once, only a hash is stored); `DELETE` revokes it |
+| admin | `PUT /v1/devices/{slug}/grants/{user_id}` | give a user `read`, `control` or `none` |
+| user | `GET /v1/devices/{slug}/state` | last state, `online`, `age_s` (needs read) |
+| user | `POST /v1/devices/{slug}/commands` | queue `{action, params?}` (needs control); `GET .../commands/{id}` shows its status |
+| device | `POST /v1/devices/{slug}/sync` | send `{state?, results?}`, get `{commands, next_sync_s}` |
+
+Control implies read, and admins hold every device permission. Queued commands expire after 30 seconds and are delivered exactly once, so a command sent while the device is offline never runs late. The reply tells the device how long to wait: 2 seconds while someone is watching or sending commands, otherwise its `expected_interval_s`. A device counts as offline after three missed intervals.
+
+```bash
+# device side (token from POST /v1/devices/discobox/token)
+curl -X POST https://api.novaroma-homelab.uk/v1/devices/discobox/sync \
+  -H "Authorization: Bearer $DEVICE_TOKEN" -H "Content-Type: application/json" \
+  -d '{"state":{"running":true,"volume":8},"results":[{"id":1,"ok":true}]}'
+```
 
 ## 🚦 CI and optional auto-deploy
 

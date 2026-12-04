@@ -29,6 +29,7 @@ from app.routes.software import router as software_router
 from app.routes.hardware import router as hardware_router
 from app.routes.rate_limits import router as rate_limits_router
 from app.routes.pushcut import router as pushcut_router
+from app.routes.devices import router as devices_router
 from app.rate_limit import add_rate_limit_headers
 from app.cors import allowed_origins
 from app.errors import install_error_handlers
@@ -297,3 +298,6 @@ for _router in API_ROUTERS:
 
 app.include_router(health_router, prefix="/v1")
 app.include_router(health_router)
+
+# New endpoints exist only under /v1; there is no legacy alias for them.
+app.include_router(devices_router, prefix="/v1")
