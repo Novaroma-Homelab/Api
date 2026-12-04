@@ -1,0 +1,400 @@
+<!-- title: Control -->
+<!-- menu: top -->
+<!-- order: 20 -->
+<style>
+#dc [hidden] { display: none !important; }
+#dc .dc-card { border: var(--line) solid var(--accent); border-radius: 21px; padding: 1rem 1.25rem; margin: 1rem 0; }
+#dc .dc-row { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; }
+#dc label { font-weight: 600; color: var(--text); font-size: .9rem; }
+#dc input[type=text], #dc input[type=password] { font: inherit; padding: .5rem 1rem; min-height: 44px; border: var(--line) solid var(--main); border-radius: 999px; background: var(--bg); color: var(--text); width: 100%; max-width: 22rem; }
+#dc .dc-field { display: flex; flex-direction: column; gap: .25rem; margin-bottom: .8rem; }
+#dc button { font: inherit; font-size: .95rem; min-height: 44px; padding: .4rem 1.4rem; border: var(--line) solid var(--main); border-radius: 999px; background: var(--bg); color: var(--main); cursor: pointer; transition: background-color .2s ease; }
+#dc button:hover:not(:disabled) { background: var(--accent); }
+#dc button.dc-primary { background: var(--accent); font-weight: 700; }
+#dc button.dc-primary:hover:not(:disabled) { background: var(--main); color: var(--bg); }
+#dc button:disabled { cursor: not-allowed; border-color: #cfc8bc; color: #857c6e; background: #ebe8e2; }
+#dc button:focus-visible, #dc input:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+#dc .dc-error { color: var(--text); font-weight: 600; margin: .4rem 0 0; }
+#dc .dc-pill { display: inline-block; padding: .1rem .9rem; border: var(--line) solid var(--main); border-radius: 999px; font-weight: 700; font-size: .85rem; }
+#dc .dc-pill.on { background: var(--main); color: var(--bg); }
+#dc .dc-pill.off { background: var(--bg); color: var(--main); }
+#dc .dc-muted { color: var(--muted); font-size: .85rem; }
+#dc .dc-stale { opacity: .7; }
+#dc .dc-now { font-size: 1.3rem; font-weight: 700; color: var(--text); margin: .6rem 0 0; overflow-wrap: anywhere; }
+#dc .dc-artist { margin: 0; }
+#dc meter { width: 100%; max-width: 16rem; height: 1rem; }
+#dc .dc-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin: 1rem 0 .5rem; }
+#dc .dc-message { min-height: 1.6rem; margin: .5rem 0; font-weight: 600; color: var(--text); }
+#dc pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85rem; background: var(--accent); border-radius: 12px; padding: .6rem 1rem; margin-top: .6rem; }
+#dc table { display: table; border: 0; border-radius: 0; margin: 0; border-collapse: collapse; width: 100%; font-size: .85rem; }
+#dc th { background: none; }
+#dc th, #dc td { text-align: left; padding: .3rem .6rem .3rem 0; border-bottom: 1px solid var(--accent); vertical-align: top; overflow-wrap: anywhere; }
+@media (max-width: 600px) { #dc .dc-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { #dc button { transition: none; } }
+</style>
+
+<h1>Control the Discobox</h1>
+<p>Log in with your account to see what the Discobox is doing and to control it from anywhere. You need an account on the Novaroma API with access to this device. The Discobox never opens a port at home: it calls the API, and this page talks to the same API, so a command takes a second or two to arrive.</p>
+
+<div id="dc" data-api="https://api.novaroma-homelab.uk" data-device="discobox" data-poll-ms="3000" data-command-poll-ms="1000" data-command-timeout-ms="35000" data-retry-max-ms="30000">
+
+  <section id="login-section" class="dc-card" aria-label="Log in">
+    <form id="login-form" autocomplete="on">
+      <div class="dc-field">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="50">
+      </div>
+      <div class="dc-field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password">
+      </div>
+      <button type="submit" class="dc-primary">Log in</button>
+      <p id="login-error" class="dc-error" role="alert"></p>
+    </form>
+    <p class="dc-muted">Your password goes only to the API, is never stored, and the login is forgotten when you close this tab or after an hour.</p>
+  </section>
+
+  <section id="panel" hidden aria-label="Discobox">
+    <div class="dc-row">
+      <span id="status-pill" class="dc-pill off"></span>
+      <span id="last-seen" class="dc-muted"></span>
+      <span class="dc-muted" style="margin-left:auto"><span id="who"></span> <button type="button" id="logout">Log out</button></span>
+    </div>
+
+    <div class="dc-card" id="now-card" aria-label="Now playing">
+      <p id="party" class="dc-muted"></p>
+      <p id="now-title" class="dc-now"></p>
+      <p id="now-artist" class="dc-artist"></p>
+      <p id="now-track" class="dc-muted"></p>
+      <label for="volume" class="dc-muted">Volume</label><br>
+      <meter id="volume" aria-label="Volume" min="0" max="30" value="0"></meter>
+      <p id="details" class="dc-muted"></p>
+    </div>
+
+    <div class="dc-controls">
+      <button type="button" class="dc-primary" data-action="start">Start disco</button>
+      <button type="button" data-action="stop">Stop</button>
+      <button type="button" data-action="prev">Previous track</button>
+      <button type="button" data-action="next">Next track</button>
+      <button type="button" data-action="quieter">Quieter</button>
+      <button type="button" data-action="louder">Louder</button>
+    </div>
+    <p id="message" class="dc-message" aria-live="polite"></p>
+
+    <form id="console-form" class="dc-card" hidden aria-label="Console">
+      <div class="dc-field">
+        <label for="console-line">Console command (Root only)</label>
+        <input id="console-line" type="text" maxlength="120" autocomplete="off" autocapitalize="none" spellcheck="false">
+      </div>
+      <button type="submit">Run command</button>
+      <pre id="console-output" aria-live="polite"></pre>
+    </form>
+
+    <section id="recent-section" class="dc-card" hidden aria-label="Recent commands">
+      <h2>Recent commands</h2>
+      <table>
+        <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Command</th><th scope="col">Status</th><th scope="col">Result</th></tr></thead>
+        <tbody id="recent"></tbody>
+      </table>
+    </section>
+  </section>
+</div>
+
+<script>
+(function () {
+    'use strict';
+
+    var root = document.getElementById('dc');
+    var $ = function (id) { return document.getElementById(id); };
+    var number = function (value, fallback) { var n = parseInt(value, 10); return n > 0 ? n : fallback; };
+
+    // The API address is fixed in the page. On localhost only, ?api= may point it at a test server; on the real
+    // site it is ignored, so a crafted link cannot send anyone's password somewhere else.
+    function apiBase() {
+        var host = window.location.hostname;
+        if (host === 'localhost' || host === '127.0.0.1') {
+            var other = new URLSearchParams(window.location.search).get('api');
+            if (other && /^https?:\/\/[^\/?#]+$/.test(other)) return other;
+        }
+        return root.dataset.api;
+    }
+
+    var cfg = {
+        api: apiBase(), device: encodeURIComponent(root.dataset.device),
+        pollMs: number(root.dataset.pollMs, 3000), commandPollMs: number(root.dataset.commandPollMs, 1000),
+        commandTimeoutMs: number(root.dataset.commandTimeoutMs, 35000), retryMaxMs: number(root.dataset.retryMaxMs, 30000)
+    };
+    var TOKEN_KEY = 'discobox.token';
+    var ADMINS = ['admin', 'superAdmin', 'Root'];
+
+    var token = null, claims = null, epoch = 0, stateTimer = null, backoff = cfg.pollMs;
+    var busy = false, readOnly = false, noAccess = false, lastState = null, lastRecent = 0;
+    var current = { kind: '', text: '' };
+
+    // ---- one place that talks to the API: nothing else touches the network ------------------------------------------
+    function api(method, path, body) {
+        var headers = {};
+        if (body !== undefined) headers['Content-Type'] = 'application/json';
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+        return fetch(cfg.api + path, {
+            method: method, headers: headers, credentials: 'omit', cache: 'no-store',
+            body: body === undefined ? undefined : JSON.stringify(body)
+        });
+    }
+    var devicePath = function (suffix) { return '/v1/devices/' + cfg.device + suffix; };
+
+    // ---- small helpers ----------------------------------------------------------------------------------------------------
+    function parseToken(value) {
+        try {
+            var part = value.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+            while (part.length % 4) part += '=';
+            var data = JSON.parse(atob(part));
+            return typeof data.exp === 'number' ? data : null;
+        } catch (error) { return null; }
+    }
+    function remember(value) { try { window.sessionStorage.setItem(TOKEN_KEY, value); } catch (error) { /* private mode: fine */ } }
+    function forget() { try { window.sessionStorage.removeItem(TOKEN_KEY); } catch (error) { /* nothing to forget */ } }
+    function ago(seconds) {
+        if (seconds < 60) return Math.round(seconds) + ' s ago';
+        if (seconds < 3600) return Math.round(seconds / 60) + ' min ago';
+        return Math.round(seconds / 3600) + ' h ago';
+    }
+    function uptime(seconds) {
+        var hours = Math.floor(seconds / 3600), minutes = Math.floor((seconds % 3600) / 60);
+        return hours ? hours + ' h ' + minutes + ' min' : minutes + ' min';
+    }
+    function setMessage(kind, text) { current = { kind: kind, text: text }; $('message').textContent = text; }
+    function clearMessage(kind) { if (current.kind === kind) setMessage('', ''); }
+    function isAdmin() { return !!claims && ADMINS.indexOf(claims.role) >= 0; }
+
+    // ---- showing the state --------------------------------------------------------------------------------------------------
+    function setControls() {
+        var usable = !!lastState && lastState.online === true && lastState.is_active !== false && !busy && !readOnly && !noAccess;
+        Array.prototype.forEach.call(document.querySelectorAll('#dc button[data-action]'), function (button) { button.disabled = !usable; });
+        $('console-form').querySelector('button').disabled = !usable;
+    }
+
+    function render(state) {
+        lastState = state;
+        var device = state.state || {};
+        var pill = $('status-pill');
+        pill.textContent = state.online ? 'Online' : 'Offline';
+        pill.className = 'dc-pill ' + (state.online ? 'on' : 'off');
+        $('last-seen').textContent = state.online ? '' : (typeof state.age_s === 'number' ? 'Last seen ' + ago(state.age_s) : 'Never seen');
+        var party = device.running === true ? 'party is running' : device.running === false ? 'party is off' : '';
+        $('party').textContent = !party ? '' : state.online ? party.charAt(0).toUpperCase() + party.slice(1) : 'Last reported: ' + party;
+        $('now-card').classList.toggle('dc-stale', !state.online);
+        $('now-title').textContent = device.title || '';
+        $('now-artist').textContent = device.artist || '';
+        $('now-track').textContent = typeof device.track === 'number' && device.track > 0 ? 'Track ' + device.track : '';
+        var volume = $('volume');
+        if (typeof device.volume === 'number') volume.setAttribute('value', String(device.volume));
+        if (typeof device.max === 'number' && device.max > 0) volume.setAttribute('max', String(device.max));
+        var bits = [];
+        if (state.health) bits.push('Health: ' + state.health);
+        if (typeof device.rssi === 'number') bits.push('WiFi signal ' + device.rssi + ' dBm');
+        if (typeof device.uptime_s === 'number') bits.push('Up ' + uptime(device.uptime_s));
+        if (device.fw) bits.push('Firmware ' + device.fw);
+        $('details').textContent = bits.join(' · ');
+        setControls();
+    }
+
+    function renderRecent(items) {
+        var body = $('recent');
+        body.textContent = '';
+        items.forEach(function (item) {
+            var row = document.createElement('tr');
+            var when = item.created_at ? new Date(item.created_at).toLocaleString() : '';
+            [when, (item.user && item.user.username) || 'unknown', item.action, item.status, item.result || ''].forEach(function (text) {
+                var cell = document.createElement('td');
+                cell.textContent = text;
+                row.appendChild(cell);
+            });
+            body.appendChild(row);
+        });
+    }
+
+    // ---- polling ------------------------------------------------------------------------------------------------------------
+    function schedule(ms) { clearTimeout(stateTimer); stateTimer = setTimeout(pollState, ms); }
+
+    function refreshRecent() {
+        if (!token || !isAdmin()) return;
+        var mine = epoch;
+        lastRecent = Date.now();
+        api('GET', devicePath('/commands?limit=10')).then(function (response) {
+            if (mine !== epoch) return;
+            if (response.status === 403) { $('recent-section').hidden = true; return; }
+            if (!response.ok) return;
+            return response.json().then(function (data) { if (mine === epoch) renderRecent(data.items || []); });
+        }).catch(function () { /* the log is a bonus: stay quiet */ });
+    }
+
+    function pollState() {
+        clearTimeout(stateTimer);
+        if (!token || document.hidden) return;
+        var mine = epoch;
+        api('GET', devicePath('/state')).then(function (response) {
+            if (mine !== epoch) return;
+            if (response.status === 401) return expire();
+            if (response.status === 403) {
+                noAccess = true;
+                setMessage('access', 'You have no access to this device. Ask its owner to give you access.');
+                setControls();
+                return schedule(cfg.retryMaxMs);
+            }
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return response.json().then(function (state) {
+                if (mine !== epoch) return;
+                noAccess = false;
+                backoff = cfg.pollMs;
+                clearMessage('access');
+                clearMessage('connection');
+                render(state);
+                if (isAdmin() && Date.now() - lastRecent > 15000) refreshRecent();
+                schedule(cfg.pollMs);
+            });
+        }).catch(function () {
+            if (mine !== epoch) return;
+            setMessage('connection', 'Cannot reach the API. Trying again...');
+            backoff = Math.min(backoff * 2, cfg.retryMaxMs);
+            schedule(backoff);
+        });
+    }
+
+    // ---- commands -----------------------------------------------------------------------------------------------------------
+    function finish(text, command) {
+        busy = false;
+        setMessage('command', text);
+        if (command && command.action === 'console') $('console-output').textContent = command.result || '(no output)';
+        setControls();
+        pollState();
+        refreshRecent();
+    }
+
+    function refusal(status) {
+        if (status === 403) { readOnly = true; return 'You can look but not control this device.'; }
+        if (status === 409) return 'This device is switched off on the server.';
+        if (status === 429) return 'Too many commands are waiting. Try again in a moment.';
+        if (status === 422) return 'The Discobox does not accept that command.';
+        return 'The API refused the command (HTTP ' + status + ').';
+    }
+
+    function verdict(command) {
+        if (command.status === 'done') return 'Done.';
+        if (command.status === 'failed') return 'The Discobox could not do that' + (command.result ? ': ' + command.result : '.');
+        if (command.status === 'expired') return 'The Discobox did not pick this up in time. It may be offline.';
+        return 'No confirmation came back. It may or may not have run.';
+    }
+
+    function watch(id, started, mine) {
+        api('GET', devicePath('/commands/' + encodeURIComponent(id))).then(function (response) {
+            if (mine !== epoch) return;
+            if (response.status === 401) return expire();
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return response.json().then(function (command) {
+                if (mine !== epoch) return;
+                if (['done', 'failed', 'expired', 'unconfirmed'].indexOf(command.status) >= 0) return finish(verdict(command), command);
+                if (Date.now() - started > cfg.commandTimeoutMs) return finish('Still waiting for the Discobox. Check the status above.');
+                setTimeout(function () { watch(id, started, mine); }, cfg.commandPollMs);
+            });
+        }).catch(function () {
+            if (mine === epoch) finish('Lost the connection while waiting. The command may still run.');
+        });
+    }
+
+    function send(action, params) {
+        if (busy) return;
+        busy = true;
+        setControls();
+        setMessage('command', 'Sending...');
+        var mine = epoch, body = { action: action };
+        if (params) body.params = params;
+        api('POST', devicePath('/commands'), body).then(function (response) {
+            if (mine !== epoch) return;
+            if (response.status === 401) return expire();
+            if (response.status !== 202 && response.status !== 201 && response.status !== 200) return finish(refusal(response.status));
+            return response.json().then(function (command) {
+                if (mine !== epoch) return;
+                setMessage('command', 'Sent. Waiting for the Discobox...');
+                watch(command.id, Date.now(), mine);
+            });
+        }).catch(function () {
+            if (mine === epoch) finish('Cannot reach the API. The command was not sent.');
+        });
+    }
+
+    // ---- login and logout -----------------------------------------------------------------------------------------------
+    function showPanel(on) { $('panel').hidden = !on; $('login-section').hidden = on; }
+
+    function start(value) {
+        var data = parseToken(value);
+        if (!data || data.exp * 1000 <= Date.now() + 30000) return false;
+        epoch += 1;
+        token = value; claims = data;
+        remember(value);
+        busy = false; readOnly = false; noAccess = false; lastState = null; lastRecent = 0; backoff = cfg.pollMs;
+        setMessage('', '');
+        $('login-error').textContent = '';
+        $('who').textContent = 'Logged in as ' + (data.username || 'unknown') + ' (' + (data.role || 'user') + ')';
+        $('console-form').hidden = data.role !== 'Root';
+        $('recent-section').hidden = !isAdmin();
+        $('status-pill').textContent = '';
+        setControls();
+        showPanel(true);
+        pollState();
+        refreshRecent();
+        return true;
+    }
+
+    function logout(reason) {
+        epoch += 1;
+        clearTimeout(stateTimer);
+        token = null; claims = null; lastState = null; busy = false;
+        forget();
+        $('password').value = '';
+        $('console-output').textContent = '';
+        $('login-error').textContent = reason || '';
+        showPanel(false);
+    }
+    function expire() { logout('Your login expired. Please log in again.'); }
+
+    $('login-form').addEventListener('submit', function (event) {
+        event.preventDefault();
+        var username = $('username').value.trim(), password = $('password').value;
+        $('login-error').textContent = '';
+        if (!username || !password) { $('login-error').textContent = 'Enter your username and password.'; return; }
+        api('POST', '/v1/auth/tokens', { username: username, password: password }).then(function (response) {
+            $('password').value = '';
+            if (response.status === 201 || response.status === 200) {
+                return response.json().then(function (data) {
+                    if (!start(data.access_token)) $('login-error').textContent = 'The login could not be used. Check the clock on your device.';
+                });
+            }
+            $('login-error').textContent = response.status === 401 ? 'Wrong username or password.'
+                : response.status === 429 ? 'Too many attempts. Wait a moment and try again.' : 'Login failed (HTTP ' + response.status + ').';
+        }).catch(function () {
+            $('password').value = '';
+            $('login-error').textContent = 'Cannot reach the API. Check your connection and try again.';
+        });
+    });
+
+    $('logout').addEventListener('click', function () { logout(''); });
+    Array.prototype.forEach.call(document.querySelectorAll('#dc button[data-action]'), function (button) {
+        button.addEventListener('click', function () { send(button.dataset.action); });
+    });
+    $('console-form').addEventListener('submit', function (event) {
+        event.preventDefault();
+        var line = $('console-line').value.trim();
+        if (!line) { setMessage('command', 'Type a command first.'); return; }
+        send('console', { line: line });
+    });
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) clearTimeout(stateTimer); else if (token) pollState();
+    });
+
+    // A login from earlier in this tab is reused until it runs out.
+    var saved = null;
+    try { saved = window.sessionStorage.getItem(TOKEN_KEY); } catch (error) { saved = null; }
+    if (saved && !start(saved)) forget();
+})();
+</script>

@@ -1,17 +1,17 @@
 # Environment variables (contains API keys and secrets)
-legacy/.env
+.env
 .env.local
 .env.*.local
 # Keep .env.example (template file) in version control
 
 # Internal documentation (dev notes, checklists, migration docs)
-legacy/internal-docs/
+internal-docs/
 
 # Temporary files
-legacy/temp/
+temp/
 
 # Internal SDKs (real credentials)
-legacy/sdk_internal/
+sdk_internal/
 
 # SDK config files (real credentials)
 sdk/*/config.py
@@ -34,7 +34,7 @@ ENV/
 *.db
 *.sqlite
 *.sqlite3
-legacy/data/
+data/
 
 # IDE
 .idea/
@@ -57,4 +57,6 @@ logs/
 .DS_Store
 Thumbs.db
 /.claude/
-/.github/
+/.github/*
+!/.github/workflows/
+node_modules/
