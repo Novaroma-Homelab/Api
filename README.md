@@ -280,6 +280,10 @@ The first user created at bootstrap is automatically assigned the `Root` role.
 
 The roles and replacements come from the OpenAPI document (`x-required-role` on every `/v1` operation, derived from each route's dependencies, and `x-successor` on deprecated ones), so they cannot drift from the code. The page tests run in jsdom: `make js-deps` once (needs Node), then `make test`; without Node that one test is skipped, CI runs it.
 
+## 🎛️ Discobox website control page
+
+`site/discobox/control.html` is a drop-in page for the Discobox website (GitHub Pages): log in with an API account, see what the Discobox is doing and press start, stop, previous, next, quieter and louder; Root gets a console, admins the recent commands. It calls only `/v1/auth/tokens`, `/v1/devices/discobox/state` and `/v1/devices/discobox/commands`. Install notes, what the API side needs and the safety rules are in `site/discobox/README.md`. `scripts/fake_discobox.py` is a simulated Discobox (it speaks the real sync protocol) for developing the page and the firmware without the board.
+
 ## 🩺 Health per part (`/v1` only)
 
 Every part has its own state (`up`, `degraded`, `down`, `recovering`, `disabled`, `unknown`) and the overall status is derived from them. `GET /v1/health` is public and returns only `{"status": "ok" | "degraded" | "down"}` (HTTP 503 when `down`), so uptime monitors work without leaking details. `GET /v1/health/components` (admin) lists every part with its restarts and last error. The old `GET /health` stays a plain liveness check, and the Docker image has a `HEALTHCHECK` on it.

@@ -12,6 +12,8 @@ data/
 .idea/
 .vscode/
 tests/
+site/
+scripts/
 docs/
 sdk/
 postman/
