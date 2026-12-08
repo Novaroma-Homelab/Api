@@ -442,6 +442,20 @@ When contributing, ensure documentation is updated:
 
 ## 🧪 Testing Requirements
 
+### Automated tests (test-first)
+
+Write the test before the code: run it and watch it fail (red), make it pass with the smallest change (green), then refactor.
+
+```bash
+pip install -r requirements-dev.txt
+make test   # whole suite once
+make tdd    # re-run on every save
+make cov    # coverage report
+```
+
+Tests run offline with a disposable database (`tests/conftest.py`), so they never touch real keys or data. Bug fixes start with a test that reproduces the bug; new endpoints need tests for success, 401/403, validation errors and the error format.
+
+
 Before submitting a PR:
 
 1. **Manual Testing**

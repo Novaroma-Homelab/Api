@@ -29,6 +29,12 @@ app/
 ├── security.py      # Bearer token extraction, get_current_user, require_admin, require_super_admin, require_root
 ├── notifications.py # Email alerts for server errors and critical events
 ├── cors.py          # CORS origin allowlist (CORS_ALLOWED_ORIGINS), no wildcards
+├── templates/endpoints.html  # Public /endpoints page: tree of the OpenAPI document (plain JS, text-only DOM, tests in tests/js)
+├── routes/v1.py     # The /v1 names: RENAMES table; builds /v1 routes from the same handlers as the unversioned paths
+├── errors.py        # Error handlers: /v1 answers RFC 9457 problem+json, legacy paths keep {detail}
+├── device_types.py  # DEVICE_TYPES: which commands each kind of device accepts
+├── health.py        # Per-part health: circuit breakers for upstreams (guards httpx.AsyncClient.send), probes, overall status
+├── supervisor.py    # Supervisor (restarts background tasks with backoff) and database_watchdog
 ├── rate_limit.py    # Per-user and per-API rate limiting (in-memory store, DB-backed limits)
 ├── templates/
 │   └── index.html   # Documentation homepage with seasonal themes
@@ -47,16 +53,16 @@ app/
     │                   #     DELETE /grade/user, GET/POST/PUT/DELETE /grade/subjects,
     │                   #     GET /grade/subjects/exams, GET /grade/exam,
     │                   #     POST/PUT/DELETE /grade/exams (proxy: api.sercraft.ch)
-    ├── software.py     # GET /software, /software/{name}, POST /software/{name}/heartbeat
-    ├── hardware.py     # GET /hardware, /hardware/{name}, POST /hardware/{name}/heartbeat
+    ├── health.py       # /v1 only: GET /health (overall, public), GET /health/components (admin)
+    ├── devices.py      # /v1 only: device registry, tokens, grants, state, command queue, POST /{slug}/sync
+    ├── auth.py         # POST /auth/login (POST /v1/auth/tokens in /v1)
+    ├── legacy_devices.py # unversioned /software, /hardware and /settings/software|hardware, now backed by devices (deprecated aliases)
     ├── rate_limits.py  # GET /rate-limits/me, /rate-limits/apis, /rate-limits/all
     └── settings/
         ├── __init__.py # Assembles sub-routers under /settings prefix
         ├── users.py    # CRUD for users (/settings/users)
         ├── apis.py     # API config management (/settings/apis)
-        ├── roles.py    # Role limit management (/settings/roles)
-        ├── software.py # Register / enable / delete software (/settings/software)
-        └── hardware.py # Register / update config / delete hardware (/settings/hardware)
+        └── roles.py    # Role limit management (/settings/roles)
 ```
 
 ## Documentation Structure
@@ -128,6 +134,21 @@ Both layers are checked on every request. Limits are seeded from `.env` on first
 
 See `RATE_LIMITING.md` for comprehensive documentation.
 
+### Health per part (`/v1` only)
+Each part (database, supervised tasks, every upstream API, every device) has its own state; the overall status is `down` only if a critical part (`HEALTH_CRITICAL`, default `database`) is down, `degraded` if anything else fails. Upstreams are judged passively: `app/health.py` wraps `httpx.AsyncClient.send` once, so every call is observed (5xx or network error = failure, 4xx = alive) and a per-API circuit breaker fails fast with 503 + Retry-After and probes again after a doubling cooldown. Calls through other clients (the `resend` package) are not observed. In `app/main.py` the `/health` endpoint function is named `health`, so the module is imported as `part_health`. Tests reset all health state before each test (`tests/conftest.py`).
+
+### Discobox website control page and the fake device
+`site/discobox/control.html` is a drop-in page for the Discobox repo's website (`website/src/pages/control.html`; the site is built by that repo, which this session cannot push to, so changes here must be copied over). Plain JS, text-only DOM, one `api()` helper, the API address fixed in `data-api` (`?api=` only on localhost). It is tested in jsdom (`tests/js/control.test.js`, run by `tests/test_control_page.py`) and the calls it makes are checked against the OpenAPI document and CORS. If you rename an endpoint it uses, that test fails. `scripts/fake_discobox.py` (tests: `tests/test_fake_discobox.py`) simulates the board through the real `/sync` protocol; use it to try the page or the API without hardware. The theme's `.note` class is the disco screen's animation, so the page uses `dc-` names.
+
+### Endpoint tree page
+`/endpoints` (`app/templates/endpoints.html`, one file, no dependencies) reads `/openapi.json` in the browser. `custom_openapi` in `app/main.py` adds `x-required-role` (public, user, admin, superAdmin, Root, device; derived from each route's dependencies by `route_role` in `app/routes/v1.py`) to every `/v1` operation and `x-successor` to deprecated ones, so a new endpoint shows up with its role automatically; put a plain sentence about any extra permission (like a device `read`/`control` grant) in the handler's docstring, it becomes the description. The page builds all text with `textContent` (never `innerHTML`): keep it that way. DOM tests: `tests/js/endpoints.test.js` (Node + jsdom), run by `tests/test_endpoints_page.py`; `make js-deps` installs jsdom. `/endpoints` is in the sitemap and indexable like `/docs`.
+
+### Software and hardware are devices
+`software` and `hardware` entries are `Device` rows of type `software`/`hardware` (health, config and the two kill switches are columns on `devices`). `app/migrations.py` runs at startup: `ensure_columns` adds the new columns to a `devices` table an earlier release created, and `migrate_legacy_devices` copies the rows of the old `software`/`hardware` tables into devices (idempotent, old tables untouched, slug from `slugify`, legacy name kept in `Device.name`). `app/routes/legacy_devices.py` serves the old paths from devices through a factory: `Device.signal_active` is the old `is_active` (device-side signal), `Device.is_active` is the old `server_enabled` (server-side block), `last_seen` is `last_heartbeat`, `state` is `details`; only hardware has `config`. `tests/test_legacy_devices.py` pins the old behaviour. Kill switches and `config` on `PATCH /v1/devices/{slug}` and `DELETE` need superAdmin, like the old PUT/DELETE. Database changes must stay additive: add columns through `ensure_columns`.
+
+### Devices (`/v1` only)
+Devices (boxes, phone apps, services) call in with their own bearer token (`dvc_...`, only its SHA-256 is stored) and never serve requests. `POST /v1/devices/{slug}/sync` takes state and command results and returns queued commands plus `next_sync_s`. Users reach a device through grants (`device:<slug>:read|control` in `user_grants`; control implies read; admin, superAdmin and Root hold all). Commands live in `device_commands` (also the audit log, read by admins at `GET /v1/devices/{slug}/commands` with a `before_id` cursor), expire after 30 s and are claimed atomically; a delivered command with no result after 5 minutes becomes `unconfirmed`. A new device type is an entry in `app/device_types.py`. Device routes have no legacy alias.
+
 ### Adding New Proxy Endpoints
 
 **See `docs/ADD_NEW_API_TEMPLATE.md` for a comprehensive step-by-step guide with examples.**
@@ -147,6 +168,7 @@ Quick steps:
 4. Use `httpx.AsyncClient` for external calls, `get_key("myapi")` to read the key
 5. Protect with `Depends(get_current_user)` + `Depends(check_user_rate_limit)` + `Depends(APIRateLimiter("myapi"))`
 6. Register the router in `app/main.py`
+7. Give it its `/v1` name: if the `/v1` path differs from the unversioned one, add it to `RENAMES` in `app/routes/v1.py` (and to `CREATED` if it creates something). `tests/test_v1_names.py` fails if a path has a verb, is not kebab-case, or has no `/v1` counterpart. New endpoints that have no unversioned predecessor (like devices and health) belong in a router that is mounted under `/v1` only.
 
 The DB will auto-seed the new API's config on next restart (if `api_config` table is empty). If the table already has rows, add the new API manually via `/settings/apis` or delete `data/gateway.db` to re-seed.
 
@@ -226,6 +248,27 @@ uvicorn app.main:app --reload --port 8080
 ```
 
 Make sure `data/` directory exists at the project root for the local SQLite file.
+
+## Development workflow (test-first)
+
+Every change starts with a failing test (red, green, refactor):
+
+1. **Red** - write a test in `tests/` for the new behaviour and run it. It must fail for the right reason.
+2. **Green** - write the smallest code that makes it pass.
+3. **Refactor** - clean up while the suite stays green.
+
+```bash
+pip install -r requirements-dev.txt
+make test   # whole suite once
+make tdd    # re-run on every save, stop at first failure, failed tests first
+make cov    # coverage with the untested lines (baseline when added: 60%)
+```
+
+Rules:
+- Tests are offline. `tests/conftest.py` sets a disposable database and dummy keys; never use real keys or the network. Fake upstreams with `httpx.MockTransport` (see `tests/test_upstream_security.py`).
+- A bug fix starts with a test that reproduces it.
+- A new endpoint needs tests for success, 401/403, validation (422) and the error format. New `/v1` endpoints answer errors as `application/problem+json`; legacy paths keep their old bodies.
+- Never put real credentials in a test or assert on a secret's value; check that canary strings are not echoed.
 
 ## Testing Endpoints
 
@@ -522,6 +565,8 @@ The homepage (`app/templates/index.html`) features:
 ## Deployment
 
 ### Docker Compose
+The app runs as an unprivileged user (uid 10001). `docker-entrypoint.sh` starts as root, chowns the data volume, then drops root with `setpriv`, so databases written by older root-run images keep working. Compose runs it read-only with `cap_drop: ALL` (+ CHOWN, SETUID, SETGID for the entrypoint) and `no-new-privileges`; the only writable paths are the `/app/data` volume and `/tmp`. The volume name is fixed by `GATEWAY_DATA_VOLUME` (existing installs must set it to their current volume, see README "Container"). The CI `docker` job really builds and runs the image; there is no Docker daemon in the Claude sandbox, so container changes are verified there. `docker-entrypoint.sh` and `tests/test_container.py` cover the entrypoint natively.
+
 ```bash
 # Start services
 docker compose up -d --build
@@ -581,7 +626,7 @@ Available pages:
 - **Cloudflare Tunnel**: Connected
 - **Notifications**: Active (admin email alerts)
 - **APIs**: 8 external services integrated (Weather, Geocoding, IP Location, Telephone, NASA, Books, Email, Pushcut iOS Automation)
-- **Health Monitoring**: Push-based health for custom software and hardware (/software, /hardware + settings CRUD)
+- **Health Monitoring**: Push-based health for software and hardware, now device types (`/v1/devices`); /software, /hardware + settings CRUD remain as deprecated aliases
 - **Rate Limiting**: Active (per-user role-based + per-API quotas, live-editable via /settings)
 - **Security**: Input validation, audit logging, 4-level role hierarchy, self-modification guards
 
