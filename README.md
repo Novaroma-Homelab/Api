@@ -345,6 +345,10 @@ The CI `docker` job builds this image and runs it the way compose does, on a roo
 
 Note: `.env` is loaded into the API container as a whole, so the API process also sees `CLOUDFLARE_TUNNEL_TOKEN`. If you want to avoid that, keep the tunnel token in a separate file for the tunnel only.
 
+`/openapi-3.0.json` (`?scope=v1` for the current API only) is the same API description converted to OpenAPI 3.0.3, for tools that only read 3.0 such as Cloudflare API Shield schema validation. `/openapi.json` stays the native 3.1 document.
+
+The first deploy of this version (data backup, the two `.env` changes, checks, Cloudflare notes, rollback) is in `docs/DEPLOY.md`.
+
 ## 🚦 CI and optional auto-deploy
 
 `.github/workflows/ci.yml` runs the tests and a Docker build on every pull request and every push to `master`. No secrets are needed: the tests run offline.

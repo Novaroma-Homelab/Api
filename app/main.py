@@ -1,4 +1,5 @@
 import asyncio
+from typing import Literal
 import os
 import sys
 import httpx
@@ -30,6 +31,7 @@ from app.routes.email import router as email_router
 from app.routes.legacy_devices import software_router, hardware_router, legacy_settings_router
 from app.routes.auth import auth_router
 from app.routes.v1 import required_roles, successor, v1_router
+from app.openapi30 import to_openapi_30
 from app.routes.rate_limits import router as rate_limits_router
 from app.routes.pushcut import router as pushcut_router
 from app.routes.devices import router as devices_router
@@ -271,6 +273,19 @@ health_router = APIRouter()
 @app.get("/endpoints", response_class=HTMLResponse, include_in_schema=False)
 async def endpoints_page():
     return (Path(__file__).parent / "templates" / "endpoints.html").read_text(encoding="utf-8")
+
+# The same API description as OpenAPI 3.0.3, for tools that only read 3.0 (Cloudflare API Shield schema validation).
+# ?scope=v1 leaves out the deprecated unversioned paths.
+_openapi30_cache: dict = {}
+
+@app.get("/openapi-3.0.json", include_in_schema=False)
+async def openapi_30(scope: Literal["all", "v1"] = "all"):
+    spec = app.openapi()
+    cached = _openapi30_cache.get(scope)
+    if not cached or cached[0] is not spec:
+        cached = (spec, to_openapi_30(spec, only_v1=scope == "v1", server=SITE_URL))
+        _openapi30_cache[scope] = cached
+    return JSONResponse(cached[1])
 
 #check if the Server is up
 @health_router.get("/health")
