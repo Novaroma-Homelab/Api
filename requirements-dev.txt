@@ -3,3 +3,4 @@ pytest
 pytest-cov
 pytest-watcher
 pyyaml
+openapi-spec-validator

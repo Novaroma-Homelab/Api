@@ -54,6 +54,9 @@ without echo.
       proxied traffic and at least 500 requests per endpoint in 10 days, or from an OpenAPI file you upload under
       [Schema validation](https://developers.cloudflare.com/api-shield/security/schema-validation/). That importer is built for OpenAPI 3.0;
       this API produces 3.1 (`/openapi.json`), which it only partly accepts, and it does not support `anyOf` in parameter schemas.
+- [ ] For that upload use the 3.0 version: `https://api.novaroma-homelab.uk/openapi-3.0.json?scope=v1` (only the current `/v1` API, 72 operations)
+      or without `?scope=v1` (everything, including the deprecated paths). Download it first
+      (`curl -o openapi-3.0.json URL`), then upload the file in the dashboard under Security, API Shield, Schema validation.
 
 ## Rolling back
 - [ ] `docker compose down`, `git checkout` the previous commit, `docker compose up -d --build`.
