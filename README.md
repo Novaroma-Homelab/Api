@@ -345,6 +345,8 @@ The CI `docker` job builds this image and runs it the way compose does, on a roo
 
 Note: `.env` is loaded into the API container as a whole, so the API process also sees `CLOUDFLARE_TUNNEL_TOKEN`. If you want to avoid that, keep the tunnel token in a separate file for the tunnel only.
 
+The first deploy of this version (data backup, the two `.env` changes, checks, Cloudflare notes, rollback) is in `docs/DEPLOY.md`.
+
 ## 🚦 CI and optional auto-deploy
 
 `.github/workflows/ci.yml` runs the tests and a Docker build on every pull request and every push to `master`. No secrets are needed: the tests run offline.
