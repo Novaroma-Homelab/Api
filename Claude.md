@@ -37,7 +37,7 @@ app/
 ├── supervisor.py    # Supervisor (restarts background tasks with backoff) and database_watchdog
 ├── rate_limit.py    # Per-user and per-API rate limiting (in-memory store, DB-backed limits)
 ├── templates/
-│   └── index.html   # Documentation homepage with seasonal themes
+│   └── index.html   # Homepage (Nova Roma design system, opt-in seasons)
 └── routes/
     ├── weather.py      # GET /weather, /weather/forecast/hourly, /weather/forecast/daily
     ├── geo.py          # GET /geo/geocode (Geoapify), /geo/ip (IPRegistry)
@@ -218,6 +218,351 @@ The DB will auto-seed the new API's config on next restart (if `api_config` tabl
 | `SENDER_DOMAIN` | Domain for SENDERS - must be verified in Resend (e.g., `api.novaroma-homelab.uk`) |
 
 ### Deployment
+| Variable | Purpose |
+|----------|---------|
+| `CLOUDFLARE_TUNNEL_TOKEN` | Cloudflare Tunnel token |
+| `DB_URL` | SQLAlchemy database URL (optional; defaults to `./data/gateway.db`) |
+
+## Database
+
+- **Engine**: SQLite via SQLAlchemy ORM
+- **File**: `data/gateway.db` (local dev) or `/app/data/gateway.db` (Docker). Override with `DB_URL` env var.
+- **Tables** (auto-created on startup via `Base.metadata.create_all()`):
+
+| Table | Columns | Purpose |
+|-------|---------|---------|
+| `users` | id, username, password_hash, role, is_active | User accounts and credentials |
+| `api_config` | id, api_name, is_active, max_calls_per_hour | Per-API rate limits and on/off toggle |
+| `role_limits` | id, role_name, max_calls_per_hour, is_active | Per-role hourly request limits |
+| `software` | id, name, health, last_heartbeat, details (JSON), is_active | Registered software health entries |
+| `hardware` | id, name, health, last_heartbeat, config (JSON), details (JSON), is_active | Registered hardware entries with config |
+
+`users`, `api_config`, and `role_limits` are seeded from `.env` on first run (when empty). `software` and `hardware` are populated manually via `/settings/software` and `/settings/hardware`. All tables are live-editable via `/settings` endpoints without restarting the server.
+
+## Running Locally
+
+```bash
+# With Docker
+docker compose up -d --build
+
+# Without Docker (for development)
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8080
+```
+
+Make sure `data/` directory exists at the project root for the local SQLite file.
+
+## Development workflow (test-first)
+
+Every change starts with a failing test (red, green, refactor):
+
+1. **Red** - write a test in `tests/` for the new behaviour and run it. It must fail for the right reason.
+2. **Green** - write the smallest code that makes it pass.
+3. **Refactor** - clean up while the suite stays green.
+
+```bash
+pip install -r requirements-dev.txt
+make test   # whole suite once
+make tdd    # re-run on every save, stop at first failure, failed tests first
+make cov    # coverage with the untested lines (baseline when added: 60%)
+```
+
+Rules:
+- Tests are offline. `tests/conftest.py` sets a disposable database and dummy keys; never use real keys or the network. Fake upstreams with `httpx.MockTransport` (see `tests/test_upstream_security.py`).
+- A bug fix starts with a test that reproduces it.
+- A new endpoint needs tests for success, 401/403, validation (422) and the error format. New `/v1` endpoints answer errors as `application/problem+json`; legacy paths keep their old bodies.
+- Never put real credentials in a test or assert on a secret's value; check that canary strings are not echoed.
+
+## Testing Endpoints
+
+```bash
+# Health check
+curl http://localhost:8080/health
+
+# Login
+curl -X POST http://localhost:8080/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"your-username","password":"your-password"}'
+
+# --- Weather ---
+curl "http://localhost:8080/weather?city=London" \
+  -H "Authorization: Bearer <TOKEN>"
+
+curl "http://localhost:8080/weather/forecast/hourly?lat=51.5074&lon=-0.1278" \
+  -H "Authorization: Bearer <TOKEN>"
+
+curl "http://localhost:8080/weather/forecast/daily?lat=51.5074&lon=-0.1278&cnt=7" \
+  -H "Authorization: Bearer <TOKEN>"
+
+# --- Location ---
+curl "http://localhost:8080/geo/geocode?text=London" \
+  -H "Authorization: Bearer <TOKEN>"
+
+curl "http://localhost:8080/geo/ip" \
+  -H "Authorization: Bearer <TOKEN>"
+
+# --- Telephone ---
+curl "http://localhost:8080/telephone/search?was=Meier&wo=Zurich" \
+  -H "Authorization: Bearer <TOKEN>"
+
+# --- NASA ---
+curl "http://localhost:8080/nasa/apod" \
+  -H "Authorization: Bearer <TOKEN>"
+
+curl "http://localhost:8080/nasa/apod?date=2024-12-25&hd=true" \
+  -H "Authorization: Bearer <TOKEN>"
+
+curl "http://localhost:8080/nasa/epic/natural" \
+  -H "Authorization: Bearer <TOKEN>"
+
+curl "http://localhost:8080/nasa/epic/natural/available" \
+  -H "Authorization: Bearer <TOKEN>"
+
+# --- Library ---
+curl "http://localhost:8080/library/search?q=lord+of+the+rings&limit=5" \
+  -H "Authorization: Bearer <TOKEN>"
+
+curl "http://localhost:8080/library/books?bibkeys=ISBN:0451526538" \
+  -H "Authorization: Bearer <TOKEN>"
+
+curl "http://localhost:8080/library/covers/b/isbn:0451526538?size=M" \
+  -H "Authorization: Bearer <TOKEN>" > cover.jpg
+
+curl "http://localhost:8080/library/authors/OL26320A" \
+  -H "Authorization: Bearer <TOKEN>"
+
+curl "http://localhost:8080/library/subjects/science_fiction?limit=20" \
+  -H "Authorization: Bearer <TOKEN>"
+
+# --- Email ---
+curl -X POST "http://localhost:8080/email/send" \
+  -H "Authorization: Bearer <TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"to":["recipient@example.com"],"subject":"Test","html":"<p>Hello!</p>","from_email":"YourApp <app@your-domain.com>"}'
+
+curl -X POST "http://localhost:8080/email/send-simple" \
+  -H "Authorization: Bearer <TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"to_users":["recipient"],"subject":"Test","html":"<p>Hello!</p>","from_name":"YourApp"}'
+# to_users uses EMAIL_DOMAIN, from_name uses verified sender from SENDER_DOMAIN
+
+# --- Pushcut (iOS Automation) ---
+# List devices
+curl "http://localhost:8080/pushcut/devices" \
+  -H "Authorization: Bearer <TOKEN>"
+
+# List notifications
+curl "http://localhost:8080/pushcut/notifications" \
+  -H "Authorization: Bearer <TOKEN>"
+
+# Send notification
+curl -X POST "http://localhost:8080/pushcut/notifications/MyNotification?text=Hello&title=Test" \
+  -H "Authorization: Bearer <TOKEN>"
+
+# Execute iOS shortcut
+curl -X POST "http://localhost:8080/pushcut/execute?shortcut=MyShortcut&input=test" \
+  -H "Authorization: Bearer <TOKEN>"
+
+# Execute HomeKit scene
+curl -X POST "http://localhost:8080/pushcut/execute" \
+  -H "Authorization: Bearer <TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"homekit":"Good Morning","delay":5}'
+
+# List webhook subscriptions
+curl "http://localhost:8080/pushcut/subscriptions" \
+  -H "Authorization: Bearer <TOKEN>"
+
+# --- Rate Limits ---
+curl "http://localhost:8080/rate-limits/me" \
+  -H "Authorization: Bearer <TOKEN>"
+
+curl "http://localhost:8080/rate-limits/apis" \
+  -H "Authorization: Bearer <TOKEN>"
+
+# --- Software Health ---
+# List all software
+curl "http://localhost:8080/software" \
+  -H "Authorization: Bearer <TOKEN>"
+
+# Get one software's health (stale: true if no heartbeat in 5 min)
+curl "http://localhost:8080/software/my-app" \
+  -H "Authorization: Bearer <TOKEN>"
+
+# Software pushes its own heartbeat
+curl -X POST "http://localhost:8080/software/my-app/heartbeat" \
+  -H "Authorization: Bearer <TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"health":"ok","details":{"version":"2.1","uptime_seconds":3600}}'
+
+# --- Hardware Health ---
+# List all hardware
+curl "http://localhost:8080/hardware" \
+  -H "Authorization: Bearer <TOKEN>"
+
+# Get one device (health + config)
+curl "http://localhost:8080/hardware/router-hall" \
+  -H "Authorization: Bearer <TOKEN>"
+
+# Device pushes heartbeat with config
+curl -X POST "http://localhost:8080/hardware/router-hall/heartbeat" \
+  -H "Authorization: Bearer <TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"health":"ok","config":{"ip":"192.168.1.1","firmware":"v3.2"},"details":{"cpu_temp_c":42}}'
+
+# --- Settings (admin+) ---
+curl "http://localhost:8080/settings/users" \
+  -H "Authorization: Bearer <ADMIN_TOKEN>"
+
+curl "http://localhost:8080/settings/apis" \
+  -H "Authorization: Bearer <ADMIN_TOKEN>"
+
+curl "http://localhost:8080/settings/roles" \
+  -H "Authorization: Bearer <ADMIN_TOKEN>"
+
+curl "http://localhost:8080/settings/software" \
+  -H "Authorization: Bearer <ADMIN_TOKEN>"
+
+curl "http://localhost:8080/settings/hardware" \
+  -H "Authorization: Bearer <ADMIN_TOKEN>"
+```
+
+## Common Tasks
+
+### Add a new user (admin+)
+```bash
+curl -X POST http://localhost:8080/settings/users \
+  -H "Authorization: Bearer <ADMIN_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"username":"newuser","password":"secret","role":"user"}'
+```
+
+### Disable a user (admin+)
+```bash
+curl -X POST http://localhost:8080/settings/users/2/disable \
+  -H "Authorization: Bearer <ADMIN_TOKEN>"
+```
+
+### Toggle an API on/off (superAdmin+)
+```bash
+curl -X PUT http://localhost:8080/settings/apis/nasa \
+  -H "Authorization: Bearer <SUPER_ADMIN_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"is_active": false}'
+```
+
+### Change a role's rate limit (Root only)
+```bash
+curl -X PUT http://localhost:8080/settings/roles/user \
+  -H "Authorization: Bearer <ROOT_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"max_calls_per_hour": 2000}'
+```
+
+### Register a new software entry (admin+)
+```bash
+curl -X POST http://localhost:8080/settings/software \
+  -H "Authorization: Bearer <ADMIN_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"my-app"}'
+```
+
+### Register a new hardware device (admin+, optional initial config)
+```bash
+curl -X POST http://localhost:8080/settings/hardware \
+  -H "Authorization: Bearer <ADMIN_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"router-hall","config":{"ip":"192.168.1.1","location":"hallway"}}'
+```
+
+### Update hardware config (superAdmin+)
+```bash
+curl -X PUT http://localhost:8080/settings/hardware/router-hall \
+  -H "Authorization: Bearer <SUPER_ADMIN_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"config":{"ip":"192.168.1.2","location":"hallway","firmware":"v3.3"}}'
+```
+
+### Kill-Switch: Remotely disable software/hardware (superAdmin+)
+```bash
+# Disable software (next heartbeat gets 503 → client exits)
+curl -X PUT http://localhost:8080/settings/software/my-app \
+  -H "Authorization: Bearer <SUPER_ADMIN_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"is_active": false}'
+
+# Disable hardware
+curl -X PUT http://localhost:8080/settings/hardware/router-hall \
+  -H "Authorization: Bearer <SUPER_ADMIN_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"is_active": false}'
+
+# Re-enable
+curl -X PUT http://localhost:8080/settings/software/my-app \
+  -H "Authorization: Bearer <SUPER_ADMIN_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"is_active": true}'
+```
+
+**How it works:**
+1. SuperAdmin sets `is_active=false` via PUT `/settings/software/{name}` or `/settings/hardware/{name}`
+2. Next heartbeat from that service/device receives **503** response
+3. Client heartbeat handler automatically exits the process
+
+**Permissions:**
+- `admin` → can register new software/hardware
+- `superAdmin` → can kill (toggle is_active)
+- `Root` → can kill + delete entries
+
+## Security Notes
+
+### API Key Protection
+- **ALL external API keys stored server-side only** in `.env` file
+- `.env` is in `.gitignore` and NEVER committed to Git
+- Clients authenticate with username/password to get JWT token
+- Clients never see or handle external API keys
+
+### Authentication & Security
+- Passwords hashed with bcrypt (SHA-256 pre-hash for passwords >72 bytes)
+- JWT tokens expire after 1 hour
+- Disabled users cannot authenticate even with valid tokens
+- 4-level role-based access control: `user` → `admin` → `superAdmin` → `Root`
+- **Rate limiting**: Per-user (role-based) and per-API limits to prevent abuse
+- **Input validation**: Comprehensive validation on all endpoints
+- **Audit logging**: All user actions logged for security monitoring
+- **Root-only actions**: User deletion and role limit changes require Root role
+- **Self-modification guards**: Admins cannot disable/delete their own account
+
+### Protected Files
+- `.env` - Contains ALL API keys, secrets, and email configuration (gitignored)
+- `data/gateway.db` - SQLite database with user credentials (gitignored)
+- `internal-docs/` - Internal documentation and dev notes (gitignored)
+- Rate limit counters stored in-memory only (not persisted to disk)
+
+### Email Configuration
+**Client Emails** (sent via `/email/send` or `/email/send-simple`):
+- `/email/send`: Full control over sender and recipient addresses
+- `/email/send-simple`: Recipients use `EMAIL_DOMAIN`, senders use `SENDER_DOMAIN`
+  - `to_users: ["user"]` → `user@EMAIL_DOMAIN` (e.g., `user@novaroma-homelab.uk`)
+  - `from_name: "App"` → `App <Cmd@SENDER_DOMAIN>` (e.g., `App <Cmd@api.novaroma-homelab.uk>`)
+  - `SENDER_DOMAIN` must be verified in Resend for emails to send successfully
+- Use `DEFAULT_FROM_EMAIL` from `.env` if no from_email/from_name specified
+
+**Server Emails** (automated alerts):
+- Always use `SERVER_FROM_EMAIL` for server-generated alerts
+- Sent to `ADMIN_EMAIL` for critical events
+- No user authentication required (internal system)
+
+## Documentation Homepage
+
+The homepage (`app/templates/index.html`) follows the current Nova Roma design system:
+- **Look**: Standard colours by default (light, and dark via `prefers-color-scheme`). Seasons are opt-in: the "Appearance" panel (or pressing the footer text 5 times) sets a `season` cookie; nothing changes by month any more.
+- **Rules kept**: 24px / 6px radii, pill controls, 2px outlines, no shadows, body text >= 0.95rem, underlined links in running text, visible focus ring (near-black light, amber dark), reduced-motion and `prefers-contrast: more`, 44px touch targets on phones, no emoji in headings/buttons, English first person.
+- **Content**: public pages (endpoint tree, Swagger UI, ReDoc, OpenAPI), live "Areas" built from `/openapi.json`, API status from `/health` and `/v1/health`, quick start. The old hand-written endpoint list is gone; `/endpoints` shows the tree.
+- **Scripts** use text-only DOM (no `innerHTML`, no inline handlers).
+- **Tests**: `tests/js/home.test.js` (jsdom) and `tests/test_home_page.py`. `/endpoints`, `/docs`, `/redoc` and the control page still use the older month-based seasons.
+
+## Deployment
 | Variable | Purpose |
 |----------|---------|
 | `CLOUDFLARE_TUNNEL_TOKEN` | Cloudflare Tunnel token |

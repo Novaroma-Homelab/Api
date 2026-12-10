@@ -3,1557 +3,430 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Novaroma API Gateway</title>
     <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#0f172a">
+    <title>Novaroma API Gateway</title>
+    <meta name="description" content="The public front page of the Novaroma API gateway: browse every endpoint, open the docs and check the status.">
     <link rel="icon" type="image/webp" href="/logo.webp">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;600;700&display=swap" rel="stylesheet">
+    <script>
+        // Apply a saved season before the first paint (the cookie is set by the Appearance setting below).
+        (function () {
+            var match = document.cookie.match(/(?:^|;\s*)season=([^;]*)/);
+            if (match && ['fruehling', 'sommer', 'herbst', 'winter'].indexOf(match[1]) >= 0) {
+                document.documentElement.setAttribute('data-season', match[1]);
+            }
+        })();
+    </script>
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        /* Nova Roma design system — Standard theme (light) */
+        /* Nova Roma design system: tokens (Standard), seasons, dark, and the component styles of the main site. */
         :root {
-            --bg: #f6f7fb;
-            --main: #5e282c;
-            --text: #190607;
-            --accent: #eee3c9;
-            --muted: #7e6e56;
-            --season: #eee3c9;
-            --season-ink: #886c2b;
-            --btn-pressed: #451d20;
-            --line: 2px;
-            --hairline: 1px;
-            --radius-pill: 999px;
-            --radius-section: 26px;
-            --radius-card: 21px;
-            --radius-item: 12px;
-            --radius-code: 4px;
+            --bg: #f6f7fb; --main: #5e282c; --text: #190607; --accent: #eee3c9; --muted: #7e6e56;
+            --season: #eee3c9; --season-ink: #886c2b; --btn-pressed: #451d20; --focus-ring: #190607;
+            --disabled-fill: #ebe8e2; --disabled-border: #cfc8bc; --disabled-ink: #857c6e;
+            --line: 2px; --hairline: 1px;
+            --corner-radius: 24px; --radius-sm: 6px; --radius-pill: 999px;
+            --padding: 1rem; --gap-xs: 0.4rem; --gap-sm: 0.8rem; --gap-lg: 1.5rem; --gutter: 2rem; --section-y: 3rem;
             --font-sans: Roboto, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
             --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-            /* aliases used by inline styles */
-            --primary: var(--main);
         }
-
-        /* Frühling (March-May) */
-        body.spring {
-            --bg: #fbf3f6;
-            --muted: #8e6271;
-            --season: #f5c2d6;
-            --season-ink: #d02267;
-        }
-
-        /* Sommer (June-August) */
-        body.summer {
-            --bg: #fdf8ea;
-            --muted: #836e42;
-            --season: #ffd66b;
-            --season-ink: #916900;
-        }
-
-        /* Herbst (September-November) */
-        body.autumn {
-            --bg: #f8f0e6;
-            --muted: #85664c;
-            --season: #e8a63d;
-            --season-ink: #946212;
-        }
-
-        /* Winter (December-February) */
-        body.winter {
-            --bg: #f1f5fa;
-            --muted: #5c7084;
-            --season: #bfdcf5;
-            --season-ink: #1d71b9;
-        }
-
-        /* Dark: the brand inverted, seasons override bg / muted / season / season-ink */
+        html[data-season="fruehling"] { --bg: #fbf3f6; --muted: #8e6271; --season: #f5c2d6; --season-ink: #d02267; }
+        html[data-season="sommer"]    { --bg: #fdf8ea; --muted: #836e42; --season: #ffd66b; --season-ink: #916900; }
+        html[data-season="herbst"]    { --bg: #f8f0e6; --muted: #85664c; --season: #e8a63d; --season-ink: #946212; }
+        html[data-season="winter"]    { --bg: #f1f5fa; --muted: #5c7084; --season: #bfdcf5; --season-ink: #1d71b9; }
         @media (prefers-color-scheme: dark) {
             :root {
-                --bg: #1b0e0f;
-                --main: #eee3c9;
-                --text: #fff8ea;
-                --accent: #6e3338;
-                --muted: #b7a68b;
-                --season: #6e3338;
-                --season-ink: #eee3c9;
-                --btn-pressed: #cfc2a3;
+                --bg: #1b0e0f; --main: #eee3c9; --text: #fff8ea; --accent: #6e3338; --muted: #b7a68b;
+                --season: #6e3338; --season-ink: #eee3c9; --btn-pressed: #cfc2a3; --focus-ring: #f2a93b;
+                --disabled-fill: #2a2020; --disabled-border: #3e3333; --disabled-ink: #8a7f73;
             }
-            body.spring { --bg: #1f0f14; --muted: #cfa6b6; --season: #6b2c43; --season-ink: #f29bbb; }
-            body.summer { --bg: #1d1608; --muted: #cdb67e; --season: #5a4510; --season-ink: #f5cf5f; }
-            body.autumn { --bg: #1d1109; --muted: #cfa883; --season: #6a4513; --season-ink: #eeb25a; }
-            body.winter { --bg: #0e1620; --muted: #9db6cc; --season: #25405c; --season-ink: #8dc2ee; }
+            html[data-season="fruehling"] { --bg: #1f0f14; --muted: #cfa6b6; --season: #6b2c43; --season-ink: #f29bbb; }
+            html[data-season="sommer"]    { --bg: #1d1608; --muted: #cdb67e; --season: #5a4510; --season-ink: #f5cf5f; }
+            html[data-season="herbst"]    { --bg: #1d1109; --muted: #cfa883; --season: #6a4513; --season-ink: #eeb25a; }
+            html[data-season="winter"]    { --bg: #0e1620; --muted: #9db6cc; --season: #25405c; --season-ink: #8dc2ee; }
+            :focus-visible { outline-offset: 3px !important; }      /* wider gap so the amber ring stands apart from cream borders */
         }
 
-        body {
-            font-family: var(--font-sans);
-            line-height: 1.6;
-            color: var(--main);
-            background: var(--bg);
-            min-height: 100vh;
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background-color: var(--bg); color: var(--main); font-family: var(--font-sans); min-height: 100vh; display: flex; flex-direction: column; }
+        a { color: var(--main); text-decoration: none; }
+        a:hover { color: var(--muted); }
+        [hidden] { display: none !important; }
+        .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+        .skip-link { position: absolute; left: 1rem; top: -4rem; padding: 0.4rem 1.2rem; background: var(--accent); border: var(--line) solid var(--main); border-radius: var(--radius-pill); z-index: 200; }
+        .skip-link:focus { top: 0.5rem; }
+
+        /* Header */
+        header { display: flex; align-items: center; gap: 1rem; padding: 0.75rem 2rem; }
+        .website-logo { height: 48px; width: auto; border-radius: var(--radius-sm); }
+        .website-title .site-title { font-size: 1rem; font-weight: 600; color: var(--text); }
+        .website-title p { font-size: 0.75rem; color: var(--main); }
+        nav { margin-left: auto; }
+        .nav-links { display: flex; gap: 1.5rem; list-style: none; }
+        .nav-links a { font-size: 0.9rem; padding: 6px 12px; border-radius: var(--radius-pill); border: var(--line) solid transparent; transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease; color: var(--main); display: inline-block; }
+        .nav-links a:hover { border-color: var(--accent); background: var(--bg); color: var(--main); }
+        .nav-links a.active { background: var(--accent); border-color: var(--accent); }
+        .hamburger-menu { display: none; background: var(--accent); border: 1px solid var(--main); border-radius: var(--corner-radius); color: var(--main); padding: 0.3rem 0.6rem; cursor: pointer; font-size: 1.2rem; }
+        .hamburger-menu::before { content: '\2630'; }
+        .btn-api { margin-left: 1.5rem; padding: 0.4rem 1.2rem; border: var(--line) solid var(--main); border-radius: var(--radius-pill); font-size: 0.85rem; white-space: nowrap; color: var(--main); background: var(--accent); }
+        .btn-api:hover { background: var(--main); color: var(--bg); }
+        .divider-header, .divider-bottom { border: none; border-top: var(--line) solid var(--main); margin: 0 2rem; }
+
+        /* Main */
+        main { display: flex; gap: 2rem; padding: 3rem 2rem; flex: 1; }
+        .stack { flex: 2; display: flex; flex-direction: column; gap: 1.5rem; min-width: 0; }
+        .Hero { display: flex; flex-direction: column; justify-content: center; border: var(--line) solid var(--accent); border-radius: var(--corner-radius); padding: var(--padding); }
+        .Hero-sub { font-size: 0.85rem; color: var(--main); margin-bottom: 0.4rem; border: var(--line) solid var(--accent); border-radius: var(--radius-pill); padding: 2px 10px; display: inline-block; width: fit-content; }
+        .Hero h1 { font-size: 2.5rem; margin: 1rem 0; line-height: 1.2; color: var(--text); }
+        .hero-text { max-width: 600px; line-height: 1.7; color: var(--main); margin-bottom: 2rem; }
+        .Hero-buttons { display: flex; gap: 1rem; flex-wrap: wrap; }
+
+        /* Buttons: default, hover, active, focus, disabled */
+        .btn-primary, .btn-secondary, .btn-api { display: inline-block; cursor: pointer; font-family: inherit; line-height: normal; transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.1s ease; }
+        .btn-primary { padding: 0.4rem 1.2rem; background-color: var(--accent); color: var(--main); border: var(--line) solid var(--main); border-radius: var(--radius-pill); font-size: 0.9rem; }
+        .btn-primary:hover { background-color: var(--main); color: var(--bg); }
+        .btn-secondary { padding: 0.4rem 1.2rem; color: var(--main); border: var(--line) solid var(--accent); border-radius: var(--radius-pill); font-size: 0.9rem; }
+        .btn-secondary:hover { border-color: var(--main); color: var(--main); }
+        button.btn-secondary { background-color: transparent; }
+        .btn-primary:active, .btn-api:active { background-color: var(--btn-pressed); border-color: var(--btn-pressed); color: var(--bg); transform: scale(0.98); }
+        .btn-secondary:active { background-color: var(--accent); border-color: var(--main); color: var(--main); transform: scale(0.98); }
+        a:focus-visible, button:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+        .btn-primary:focus-visible, .btn-secondary:focus-visible, .btn-api:focus-visible, .nav-links a:focus-visible, .footer-nav a:focus-visible, .hamburger-menu:focus-visible { border-radius: var(--radius-pill); }
+        .btn-secondary:disabled, .btn-secondary[aria-disabled="true"] { background-color: transparent; border-color: var(--disabled-border); color: var(--disabled-ink); cursor: not-allowed; pointer-events: none; transform: none; }
+
+        /* Info panel (aside) */
+        .info-panel { flex: 1; display: flex; flex-direction: column; gap: 1rem; min-width: 200px; }
+        .info-block, .techstack-block { border: var(--line) solid var(--accent); border-radius: var(--corner-radius); padding: var(--padding); }
+        .info-block h2 { font-size: 0.75rem; text-transform: uppercase; color: var(--text); margin-bottom: 0.5rem; letter-spacing: 0.08em; font-weight: 700; }
+        .info-block p { font-size: 0.95rem; line-height: 1.5; color: var(--main); }
+        .info-block p + p { margin-top: 0.5rem; }
+        .techstack-block h3 { font-size: 0.85rem; font-weight: 700; color: var(--text); margin-bottom: 0.5rem; }
+        .tags { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.6rem; }
+        .tag { background: transparent; color: var(--main); border: 1px solid var(--accent); padding: 0.2rem 0.7rem; border-radius: var(--radius-pill); font-size: 0.75rem; }
+        .card-tag { color: var(--main); border: 1px solid var(--main); background: transparent; padding: 0.15rem 0.6rem; border-radius: var(--radius-pill); font-size: 0.75rem; margin-right: 0.3rem; display: inline-block; margin-bottom: 0.6rem; }
+        .season-picker { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.8rem; }
+        .season-picker .btn-secondary { font-size: 0.9rem; }
+        .season-picker .btn-secondary[aria-pressed="true"] { background-color: var(--accent); border-color: var(--main); font-weight: 700; }
+
+        /* Sections and cards */
+        .services-section, .projects-section { display: flex; flex-direction: column; gap: 1rem; border: var(--line) solid var(--accent); border-radius: var(--corner-radius); padding: var(--padding); }
+        .services-section h2, .projects-section h2 { font-size: 1.3rem; color: var(--text); }
+        .services-section > p, .projects-section > p { font-size: 0.95rem; color: var(--main); line-height: 1.5; }
+        .services-grid, .projects-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.5rem; align-content: start; }
+        .service-card, .project-card { border: var(--line) solid var(--accent); border-radius: var(--corner-radius); padding: 1.2rem; }
+        .service-card h3 { font-size: 1rem; margin-bottom: 0.8rem; color: var(--text); }
+        .service-card p { font-size: 0.95rem; color: var(--main); line-height: 1.5; margin-bottom: 0.8rem; }
+        .service-header { display: flex; align-items: center; gap: 0.5rem; justify-content: space-between; }
+        .service-card a.btn-secondary, .project-card a.btn-secondary { margin-top: 0.8rem; display: inline-block; }
+        .endpoint-url { font-size: 0.8rem; color: var(--main); font-family: var(--font-mono); background-color: var(--accent); padding: 0.3rem 0.6rem; border-radius: var(--radius-sm); display: inline-block; margin-top: 0.3rem; overflow-wrap: anywhere; }
+        .project-card h3 { font-size: 1rem; margin-bottom: 0.3rem; color: var(--main); }
+        .project-card p { font-size: 0.95rem; color: var(--muted); margin-bottom: 0.8rem; line-height: 1.5; }
+        .quick h3 { font-size: 1rem; color: var(--text); }
+        pre { background: var(--accent); border-radius: var(--radius-sm); padding: 0.8rem 1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+        pre code { font-family: var(--font-mono); font-size: 0.95rem; color: var(--main); line-height: 1.5; }
+
+        /* Links inside running text are underlined: colour alone never marks a link */
+        .hero-text a, .info-block p a, .service-card p a, .services-section > p a, .projects-section > p a {
+            text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px;
         }
+        .hero-text a:hover, .info-block p a:hover, .service-card p a:hover, .services-section > p a:hover, .projects-section > p a:hover { color: var(--main); text-decoration-thickness: 2px; }
 
-        a:focus-visible,
-        button:focus-visible {
-            outline: 3px solid var(--text);
-            outline-offset: 2px;
-        }
+        /* Footer */
+        footer { display: flex; justify-content: space-between; align-items: center; padding: 1rem 2rem; font-size: 0.8rem; color: var(--main); }
+        .footer-nav { display: flex; gap: 0.8rem; margin-left: 0; }
+        .footer-nav a { font-size: 0.8rem; color: var(--main); border: var(--line) solid var(--accent); border-radius: var(--radius-pill); padding: 4px 14px; transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease; }
+        .footer-nav a:hover { border-color: var(--main); }
+        .season-switch { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; }
 
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 2rem;
-        }
-
-        .season-indicator {
-            position: fixed;
-            top: 20px;
-            right: 20px;
-            background: var(--season);
-            color: var(--main);
-            padding: 0.4rem 1.2rem;
-            border: var(--line) solid var(--main);
-            border-radius: var(--radius-pill);
-            font-size: 0.9rem;
-            font-weight: 600;
-            z-index: 1000;
-        }
-
-        .site-header {
-            display: flex;
-            align-items: center;
-            gap: 1rem;
-            padding: 0 0 1rem;
-            margin-bottom: 2rem;
-            border-bottom: var(--line) solid var(--main);
-        }
-
-        .site-header img {
-            height: 48px;
-            width: 48px;
-            border-radius: 6px;
-        }
-
-        .site-title {
-            color: var(--text);
-            font-size: 1rem;
-            font-weight: 600;
-            line-height: 1.3;
-        }
-
-        .site-sub {
-            color: var(--muted);
-            font-size: 0.75rem;
-        }
-
-        .header,
-        .content,
-        .footer {
-            background: var(--bg);
-            border: var(--line) solid var(--accent);
-            border-radius: var(--radius-section);
-            padding: 1.5rem;
-            margin-bottom: 2rem;
-        }
-
-        .header {
-            border-bottom-color: var(--accent);
-        }
-
-        .header h1 {
-            color: var(--text);
-            font-size: 2.5rem;
-            font-weight: 700;
-            line-height: 1.2;
-            margin-bottom: 0.75rem;
-        }
-
-        .header p {
-            color: var(--main);
-            font-size: 1rem;
-            line-height: 1.7;
-        }
-
-        .header p strong {
-            color: var(--text);
-        }
-
-        .endpoint {
-            background: var(--bg);
-            border: var(--line) solid var(--accent);
-            padding: 1.5rem;
-            margin-bottom: 1.5rem;
-            border-radius: var(--radius-card);
-            transition: border-color 0.2s ease;
-        }
-
-        .endpoint:hover {
-            border-color: var(--main);
-        }
-
-        .endpoint h3 {
-            color: var(--text);
-            font-size: 1rem;
-            margin-bottom: 0.5rem;
-        }
-
-        .method {
-            display: inline-block;
-            padding: 0.2rem 0.8rem;
-            border: var(--line) solid var(--main);
-            border-radius: var(--radius-pill);
-            font-weight: 700;
-            font-size: 0.75rem;
-            letter-spacing: 0.04em;
-            margin-right: 0.5rem;
-        }
-
-        .method.get {
-            background: var(--main);
-            color: var(--bg);
-        }
-
-        .method.post {
-            background: var(--accent);
-            color: var(--main);
-        }
-
-        .method.put {
-            background: var(--season);
-            color: var(--main);
-        }
-
-        .method.patch {
-            background: var(--bg);
-            color: var(--main);
-        }
-
-        .method.delete {
-            background: var(--btn-pressed);
-            border-color: var(--btn-pressed);
-            color: var(--bg);
-        }
-
-        .endpoint-path {
-            font-family: var(--font-mono);
-            color: var(--text);
-            font-size: 0.95rem;
-        }
-
-        .description {
-            margin-top: 0.75rem;
-            color: var(--muted);
-            font-size: 0.9rem;
-        }
-
-        .params {
-            margin-top: 1rem;
-            padding: 1rem;
-            background: var(--bg);
-            border: var(--hairline) solid var(--accent);
-            border-radius: var(--radius-item);
-        }
-
-        .params h4 {
-            color: var(--text);
-            margin-bottom: 0.5rem;
-            font-size: 0.75rem;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-        }
-
-        .param {
-            padding: 0.5rem 0;
-            border-bottom: var(--hairline) solid var(--accent);
-        }
-
-        .param:last-child {
-            border-bottom: none;
-        }
-
-        .param-name {
-            font-family: var(--font-mono);
-            color: var(--text);
-            font-weight: 700;
-        }
-
-        .param-required {
-            color: var(--season-ink);
-            font-size: 0.8rem;
-            font-weight: 700;
-            margin-left: 0.5rem;
-        }
-
-        .section-title {
-            color: var(--text);
-            font-size: 1.3rem;
-            font-weight: 700;
-            margin-bottom: 1.5rem;
-            padding-bottom: 0.5rem;
-            border-bottom: var(--line) solid var(--main);
-        }
-
-        .role-badge {
-            display: inline-block;
-            padding: 0.1rem 0.7rem;
-            border: var(--hairline) solid var(--main);
-            border-radius: var(--radius-pill);
-            font-size: 0.75rem;
-            font-weight: 600;
-            margin-left: 0.5rem;
-        }
-
-        .role-admin { background: var(--accent); color: var(--main); }
-        .role-super { background: var(--season); color: var(--main); }
-        .role-root  { background: var(--main); color: var(--bg); }
-
-        .footer {
-            text-align: center;
-            color: var(--main);
-            font-size: 0.8rem;
-        }
-
-        .footer a {
-            color: var(--main);
-            font-weight: 700;
-            transition: color 0.2s ease;
-        }
-
-        .footer a:hover {
-            color: var(--muted);
-        }
-
-        .quick-links {
-            display: flex;
-            gap: 1.5rem;
-            margin-bottom: 2rem;
-            flex-wrap: wrap;
-        }
-
-        .quick-link {
-            flex: 1;
-            min-width: 250px;
-            background: var(--bg);
-            padding: 1.5rem;
-            border: var(--line) solid var(--accent);
-            border-radius: var(--radius-card);
-            text-align: center;
-            text-decoration: none;
-            color: var(--muted);
-            transition: border-color 0.2s ease, background-color 0.2s ease;
-        }
-
-        .quick-link:hover {
-            border-color: var(--main);
-            background: var(--season);
-            color: var(--main);
-        }
-
-        .quick-link h3 {
-            color: var(--text);
-            font-size: 1rem;
-            margin-bottom: 0.5rem;
-        }
-
-        code {
-            background: var(--accent);
-            padding: 0.1rem 0.4rem;
-            border-radius: var(--radius-code);
-            font-family: var(--font-mono);
-            font-size: 0.8rem;
-            color: var(--main);
-        }
-
+        /* Mobile */
         @media (max-width: 768px) {
-            .container {
-                padding: 1rem;
-            }
+            header { padding: 0.75rem 1rem; position: relative; }
+            .hamburger-menu { display: block; margin-left: 0; order: 3; }
+            .btn-api { margin-left: auto; order: 2; }
+            header nav { order: 4; width: auto; margin-left: 0; }
+            .nav-links { display: none; flex-direction: column; gap: 0.8rem; }
+            .nav-links.open { display: flex; position: absolute; top: 100%; left: 0; right: 0; background: var(--bg); padding: 1rem; border: var(--line) solid var(--accent); border-radius: var(--corner-radius); z-index: 100; margin: 1rem; }
+            .hamburger-menu.open { background: var(--main); color: var(--bg); }
+            main { flex-direction: column; padding: 1.5rem 1rem; }
+            .Hero h1 { font-size: 1.8rem; }
+            .services-grid, .projects-grid { grid-template-columns: 1fr; }
+            footer { flex-direction: column; gap: 0.8rem; text-align: center; }
+            footer .footer-nav { justify-content: center; }
+            /* Touch targets: 44px minimum on phones */
+            .nav-links a, .footer-nav a, .btn-primary, .btn-secondary, .btn-api { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+            .hamburger-menu { min-width: 44px; min-height: 44px; }
+            .season-switch { min-height: 44px; }
+        }
+        /* Very narrow phones (320px): keep the header on one row */
+        @media (max-width: 400px) {
+            header { gap: 0.5rem; padding: 0.75rem 0.75rem; }
+            .website-title { min-width: 0; }
+            .website-title p { display: none; }
+            .website-logo { height: 40px; }
+            .btn-api { padding: 0.4rem 0.8rem; }
+        }
 
-            .header h1 {
-                font-size: 1.8rem;
-            }
+        /* Reduce motion: every animation and transition, including the press scale */
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+            .btn-primary:active, .btn-secondary:active, .btn-api:active { transform: none !important; }
+        }
 
-            .quick-links {
-                flex-direction: column;
-            }
-
-            .quick-link {
-                min-width: 100%;
-            }
+        /* Increased contrast: outlines and secondary text move to the brand ink */
+        @media (prefers-contrast: more) {
+            .Hero, .Hero-sub, .info-block, .techstack-block, .tag, .services-section, .projects-section, .service-card, .project-card,
+            .btn-secondary:not(:disabled), .footer-nav a, .nav-links.open, .nav-links a:hover { border-color: var(--main); }
+            .project-card p { color: var(--main); }
+            a:hover { color: var(--main); }
         }
     </style>
 </head>
-<body>
-    <div class="season-indicator" id="seasonIndicator">Herbst</div>
+<body id="top">
+<a class="skip-link" href="#content">Skip to content</a>
 
-    <div class="container">
-        <div class="site-header">
-            <img src="/logo.webp" alt="Novaroma Logo" width="48" height="48">
-            <div>
-                <div class="site-title">Novaroma-Homelab</div>
-                <div class="site-sub">JestingDart4369</div>
+<header>
+    <a href="/"><img class="website-logo" src="/logo.webp" alt="Novaroma Logo" width="48" height="48"></a>
+    <div class="website-title">
+        <p class="site-title">Novaroma-Homelab</p>
+        <p>JestingDart4369</p>
+    </div>
+    <nav aria-label="Main">
+        <ul class="nav-links" id="nav-links">
+            <li><a href="#top" class="active" aria-current="page">Overview</a></li>
+            <li><a href="/endpoints">Endpoints</a></li>
+            <li><a href="/docs">Swagger UI</a></li>
+            <li><a href="/redoc">ReDoc</a></li>
+        </ul>
+    </nav>
+    <a class="btn-api" href="https://novaroma-homelab.uk" target="_blank" rel="noopener">Main Site</a>
+    <button class="hamburger-menu" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="nav-links"></button>
+</header>
+<hr class="divider-header">
+
+<main id="content">
+    <div class="stack">
+        <section class="Hero" aria-labelledby="hero-title">
+            <p class="Hero-sub">api • gateway • homelab</p>
+            <p class="Hero-sub">API: api.novaroma-homelab.uk</p>
+            <h1 id="hero-title">One API for my<br>homelab, tools &amp; devices.</h1>
+            <p class="hero-text">This is the gateway behind my projects. It keeps provider keys on the server, gives every person and device its own login, and shows how each part is doing. Reading this page needs no login; most endpoints do. You can <a href="/docs">try them in Swagger UI</a>.</p>
+            <div class="Hero-buttons">
+                <a href="/endpoints" class="btn-primary">Browse Endpoints</a>
+                <a href="/docs" class="btn-secondary">Swagger UI</a>
+                <a href="/redoc" class="btn-secondary">ReDoc</a>
             </div>
-        </div>
+        </section>
 
-        <div class="header">
-            <h1>API Gateway</h1>
-            <p>Centralized API proxy for weather, location, telephone, NASA, books, email, iOS automation, and grade tracking — with 4-level role-based access control</p>
-            <p><strong>Base URL:</strong> <code>https://api.novaroma-homelab.uk</code></p>
-        </div>
-
-        <div class="quick-links">
-            <a href="/docs" class="quick-link">
-                <h3>Swagger UI</h3>
-                <p>Try out endpoints interactively</p>
-            </a>
-            <a href="/redoc" class="quick-link">
-                <h3>ReDoc</h3>
-                <p>Detailed API reference</p>
-            </a>
-            <a href="/endpoints" class="quick-link">
-                <h3>Endpoint tree</h3>
-                <p>Browse every endpoint</p>
-            </a>
-            <a href="/health" class="quick-link">
-                <h3>Health Check</h3>
-                <p>Check API status</p>
-            </a>
-        </div>
-
-        <!-- ============================================================ -->
-        <!-- AUTHENTICATION                                                -->
-        <!-- ============================================================ -->
-        <div class="content">
-            <h2 class="section-title">Authentication</h2>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method post">POST</span>
-                    <span class="endpoint-path">/auth/login</span>
-                </h3>
-                <p class="description">
-                    Get a JWT access token. Tokens expire after 1 hour. Include the token in all other requests via <code>Authorization: Bearer &lt;token&gt;</code>.
-                </p>
-                <div class="params">
-                    <h4>Request Body:</h4>
-                    <div class="param">
-                        <span class="param-name">username</span>
-                        <span class="param-required">required</span>
-                        <p>Your username</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">password</span>
-                        <span class="param-required">required</span>
-                        <p>Your password</p>
-                    </div>
+        <section class="services-section" aria-labelledby="pages-title">
+            <h2 id="pages-title">Public pages</h2>
+            <p>These pages are open to everyone and read the same description of the API.</p>
+            <div class="services-grid">
+                <div class="service-card">
+                    <div class="service-header"><h3>Endpoint tree</h3></div>
+                    <p>Every endpoint as a tree: search it, filter by method and see who may call what.</p>
+                    <span class="endpoint-url">https://api.novaroma-homelab.uk/endpoints</span><br>
+                    <a href="/endpoints" class="btn-secondary">Open Endpoint Tree</a>
+                </div>
+                <div class="service-card">
+                    <div class="service-header"><h3>Swagger UI</h3></div>
+                    <p>Try the endpoints interactively with your own token.</p>
+                    <span class="endpoint-url">https://api.novaroma-homelab.uk/docs</span><br>
+                    <a href="/docs" class="btn-secondary">Open Swagger UI</a>
+                </div>
+                <div class="service-card">
+                    <div class="service-header"><h3>ReDoc</h3></div>
+                    <p>A readable reference of every endpoint, its fields and its answers.</p>
+                    <span class="endpoint-url">https://api.novaroma-homelab.uk/redoc</span><br>
+                    <a href="/redoc" class="btn-secondary">Open ReDoc</a>
+                </div>
+                <div class="service-card">
+                    <div class="service-header"><h3>OpenAPI</h3></div>
+                    <p>The machine-readable description (OpenAPI 3.1). A 3.0 version is at <a href="/openapi-3.0.json">/openapi-3.0.json</a>.</p>
+                    <span class="endpoint-url">https://api.novaroma-homelab.uk/openapi.json</span><br>
+                    <a href="/openapi.json" class="btn-secondary">Open OpenAPI</a>
                 </div>
             </div>
-        </div>
-
-        <!-- ============================================================ -->
-        <!-- WEATHER                                                       -->
-        <!-- ============================================================ -->
-        <div class="content">
-            <h2 class="section-title">Weather</h2>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/weather</span>
-                </h3>
-                <p class="description">
-                    Current weather for a city. Returns temperature, humidity, wind speed, and conditions.
-                </p>
-                <div class="params">
-                    <h4>Query Parameters:</h4>
-                    <div class="param">
-                        <span class="param-name">city</span>
-                        <span class="param-required">required</span>
-                        <p>City name (e.g. "London", "New York")</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">units</span>
-                        <p>metric (default), imperial, or standard</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/weather/forecast/hourly</span>
-                </h3>
-                <p class="description">
-                    Hourly weather forecast for the next 48 hours. Requires coordinates.
-                </p>
-                <div class="params">
-                    <h4>Query Parameters:</h4>
-                    <div class="param">
-                        <span class="param-name">lat</span>
-                        <span class="param-required">required</span>
-                        <p>Latitude</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">lon</span>
-                        <span class="param-required">required</span>
-                        <p>Longitude</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">units</span>
-                        <p>Units of measurement (default: metric)</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/weather/forecast/daily</span>
-                </h3>
-                <p class="description">
-                    Daily weather forecast for up to 16 days. Requires coordinates.
-                </p>
-                <div class="params">
-                    <h4>Query Parameters:</h4>
-                    <div class="param">
-                        <span class="param-name">lat</span>
-                        <span class="param-required">required</span>
-                        <p>Latitude</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">lon</span>
-                        <span class="param-required">required</span>
-                        <p>Longitude</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">cnt</span>
-                        <p>Number of days (1–16, default: 7)</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">units</span>
-                        <p>Units of measurement (default: metric)</p>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- ============================================================ -->
-        <!-- LOCATION                                                      -->
-        <!-- ============================================================ -->
-        <div class="content">
-            <h2 class="section-title">Location</h2>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/geo/geocode</span>
-                </h3>
-                <p class="description">
-                    Convert city names or addresses to geographic coordinates (latitude / longitude).
-                </p>
-                <div class="params">
-                    <h4>Query Parameters:</h4>
-                    <div class="param">
-                        <span class="param-name">text</span>
-                        <span class="param-required">required</span>
-                        <p>City name or address to geocode</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/geo/ip</span>
-                </h3>
-                <p class="description">
-                    Get geographic location based on IP address. Detects country, region, city, and coordinates.
-                </p>
-                <div class="params">
-                    <h4>Query Parameters:</h4>
-                    <div class="param">
-                        <span class="param-name">ip</span>
-                        <p>IP address to look up (optional — uses your IP if omitted)</p>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- ============================================================ -->
-        <!-- TELEPHONE                                                     -->
-        <!-- ============================================================ -->
-        <div class="content">
-            <h2 class="section-title">Telephone Directory</h2>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/telephone/search</span>
-                </h3>
-                <p class="description">
-                    Search the Swiss telephone directory (search.ch) for people or businesses. Returns results as XML.
-                </p>
-                <div class="params">
-                    <h4>Query Parameters:</h4>
-                    <div class="param">
-                        <span class="param-name">was</span>
-                        <span class="param-required">required</span>
-                        <p>Name to search for (person or business)</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">wo</span>
-                        <p>Location filter (city or canton)</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">maxnum</span>
-                        <p>Max results (capped at 200)</p>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- ============================================================ -->
-        <!-- NASA                                                          -->
-        <!-- ============================================================ -->
-        <div class="content">
-            <h2 class="section-title">NASA</h2>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/nasa/apod</span>
-                </h3>
-                <p class="description">
-                    NASA Astronomy Picture of the Day. Returns the image URL, title, and explanation.
-                </p>
-                <div class="params">
-                    <h4>Query Parameters:</h4>
-                    <div class="param">
-                        <span class="param-name">date</span>
-                        <p>Date in YYYY-MM-DD format (default: today)</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">hd</span>
-                        <p>Return high-definition image URL (true / false)</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/nasa/epic/{collection}</span>
-                </h3>
-                <p class="description">
-                    Earth satellite images from NASA's EPIC camera. <code>collection</code> is <code>natural</code> or <code>enhanced</code>.
-                </p>
-                <div class="params">
-                    <h4>Query Parameters:</h4>
-                    <div class="param">
-                        <span class="param-name">date</span>
-                        <p>Date in YYYY-MM-DD format (default: most recent available)</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/nasa/epic/{collection}/available</span>
-                </h3>
-                <p class="description">
-                    List all dates that have EPIC imagery available for the given collection.
-                </p>
-            </div>
-        </div>
-
-        <!-- ============================================================ -->
-        <!-- LIBRARY                                                       -->
-        <!-- ============================================================ -->
-        <div class="content">
-            <h2 class="section-title">Library</h2>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/library/search</span>
-                </h3>
-                <p class="description">
-                    Search Open Library for books, authors, or works.
-                </p>
-                <div class="params">
-                    <h4>Query Parameters:</h4>
-                    <div class="param">
-                        <span class="param-name">q</span>
-                        <span class="param-required">required</span>
-                        <p>Search query</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">author</span>
-                        <p>Filter by author name</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">limit</span>
-                        <p>Max results (default: 10)</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/library/books</span>
-                </h3>
-                <p class="description">
-                    Get book details by ISBN or Open Library ID.
-                </p>
-                <div class="params">
-                    <h4>Query Parameters:</h4>
-                    <div class="param">
-                        <span class="param-name">bibkeys</span>
-                        <span class="param-required">required</span>
-                        <p>Comma-separated keys (e.g. <code>ISBN:0451526538</code>)</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/library/covers/{type}/{identifier}</span>
-                </h3>
-                <p class="description">
-                    Get a book cover image. <code>type</code> is <code>b</code> (book), <code>a</code> (author), or <code>w</code> (work).
-                </p>
-                <div class="params">
-                    <h4>Query Parameters:</h4>
-                    <div class="param">
-                        <span class="param-name">size</span>
-                        <p>S, M (default), or L</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/library/authors/{author_id}</span>
-                </h3>
-                <p class="description">
-                    Get author details by Open Library author ID (e.g. <code>OL26320A</code>).
-                </p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/library/subjects/{subject}</span>
-                </h3>
-                <p class="description">
-                    Browse books by subject (e.g. <code>science_fiction</code>, <code>history</code>).
-                </p>
-                <div class="params">
-                    <h4>Query Parameters:</h4>
-                    <div class="param">
-                        <span class="param-name">limit</span>
-                        <p>Max results (default: 20)</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/library/works/{work_id}</span>
-                </h3>
-                <p class="description">
-                    Get work information by Open Library work ID (e.g. <code>OL27516M</code>).
-                </p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/library/archive/*</span>
-                </h3>
-                <p class="description">
-                    Internet Archive S3-compatible API proxy. Covers, metadata, and bulk data access.
-                </p>
-            </div>
-        </div>
-
-        <!-- ============================================================ -->
-        <!-- EMAIL                                                         -->
-        <!-- ============================================================ -->
-        <div class="content">
-            <h2 class="section-title">Email</h2>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method post">POST</span>
-                    <span class="endpoint-path">/email/send</span>
-                </h3>
-                <p class="description">
-                    Send an email via Resend. Full control over sender and recipients. API key is stored server-side.
-                </p>
-                <div class="params">
-                    <h4>Request Body:</h4>
-                    <div class="param">
-                        <span class="param-name">to</span>
-                        <span class="param-required">required</span>
-                        <p>Array of recipient addresses (e.g. <code>["user@example.com"]</code>)</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">subject</span>
-                        <span class="param-required">required</span>
-                        <p>Email subject</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">html</span>
-                        <span class="param-required">required</span>
-                        <p>Email body in HTML</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">from_email</span>
-                        <p>Sender (optional, e.g. <code>"App &lt;app@example.com&gt;"</code>)</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method post">POST</span>
-                    <span class="endpoint-path">/email/send-simple</span>
-                </h3>
-                <p class="description">
-                    Simplified email — domain is pre-configured server-side, just provide usernames.
-                </p>
-                <div class="params">
-                    <h4>Request Body:</h4>
-                    <div class="param">
-                        <span class="param-name">to_users</span>
-                        <span class="param-required">required</span>
-                        <p>Array of usernames (e.g. <code>["john"]</code> → john@your-domain.com)</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">subject</span>
-                        <span class="param-required">required</span>
-                        <p>Email subject</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">html</span>
-                        <span class="param-required">required</span>
-                        <p>Email body in HTML</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">from_name</span>
-                        <p>Sender display name (optional)</p>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- ============================================================ -->
-        <!-- RATE LIMITS                                                   -->
-        <!-- ============================================================ -->
-        <div class="content">
-            <h2 class="section-title">Rate Limits</h2>
-            <p style="color: var(--muted); margin-bottom: 1rem;">
-                Every request is rate-limited at two layers: your <strong>role limit</strong> (requests / hour) and per-<strong>API quota</strong> (shared across all users). Current limits are returned in <code>X-RateLimit-*</code> response headers.
-            </p>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/rate-limits/me</span>
-                </h3>
-                <p class="description">
-                    Your current rate limit status: how many calls you have used and how many remain this hour.
-                </p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/rate-limits/apis</span>
-                </h3>
-                <p class="description">
-                    Current quota usage for every external API (NASA, OpenWeather, etc.).
-                </p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/rate-limits/all</span>
-                    <span class="role-badge role-admin">admin+</span>
-                </h3>
-                <p class="description">
-                    Full overview: all role limits and all API quotas.
-                </p>
-            </div>
-        </div>
-
-        <!-- ============================================================ -->
-        <!-- HEALTH MONITORING                                             -->
-        <!-- ============================================================ -->
-        <div class="content">
-            <h2 class="section-title">Health Monitoring</h2>
-            <p style="color: var(--muted); margin-bottom: 1rem;">
-                Push-based health monitoring for custom software and hardware. Devices call in their own status via heartbeat endpoints, and clients read the aggregated health dashboard. Supports a <strong>three-tier control system</strong> for flexible device management.
-            </p>
-
-            <!-- Three-tier control explanation -->
-            <div style="border: var(--line) solid var(--accent); padding: 1.5rem; border-radius: var(--radius-card); margin-bottom: 1.5rem;">
-                <h3 style="color: var(--text); margin-bottom: 1rem; font-size: 1.1rem;">Three-Tier Control System</h3>
-                <div style="margin-left: 1rem;">
-                    <p style="margin-bottom: 0.75rem;">
-                        <strong style="color: var(--text);">1. server_enabled</strong> (Hard Block)
-                        <br><span style="color: var(--muted); font-size: 0.95rem;">Server-side API blocking. When false → 503 response, nothing gets through. Complete shutdown.</span>
-                    </p>
-                    <p style="margin-bottom: 0.75rem;">
-                        <strong style="color: var(--text);">2. is_active</strong> (Soft Signal)
-                        <br><span style="color: var(--muted); font-size: 0.95rem;">Device-side signal. Device sees this in heartbeat response and can stop itself. Heartbeats still transmit.</span>
-                    </p>
-                    <p style="margin-bottom: 0;">
-                        <strong style="color: var(--text);">3. health</strong> (Self-Report)
-                        <br><span style="color: var(--muted); font-size: 0.95rem;">Device reports own status: <code>ok</code>, <code>warning</code>, <code>error</code>, or <code>killed</code>. Full client control.</span>
-                    </p>
-                </div>
-            </div>
-
-            <!-- Software Health -->
-            <h3 style="color: var(--text); margin-bottom: 1rem; font-size: 1.2rem;">Software Health</h3>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/software</span>
-                </h3>
-                <p class="description">
-                    List all registered software with health status, last heartbeat time, and staleness indicator (stale if no heartbeat in 5 minutes).
-                </p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/software/{name}</span>
-                </h3>
-                <p class="description">
-                    Get health status for one software service.
-                </p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method post">POST</span>
-                    <span class="endpoint-path">/software/{name}/heartbeat</span>
-                </h3>
-                <p class="description">
-                    Software pushes its own heartbeat. Must be registered first via <code>/settings/software</code>.
-                </p>
-                <div class="params">
-                    <h4>Request Body:</h4>
-                    <div class="param">
-                        <span class="param-name">health</span>
-                        <span class="param-required">required</span>
-                        <p>ok, warning, error, or killed</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">details</span>
-                        <p>Custom JSON data (version, uptime, status, etc.)</p>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Hardware Health -->
-            <h3 style="color: var(--text); margin: 1.5rem 0 1rem; font-size: 1.2rem;">Hardware Health</h3>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/hardware</span>
-                </h3>
-                <p class="description">
-                    List all registered hardware devices with health status, config, and staleness indicator.
-                </p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/hardware/{name}</span>
-                </h3>
-                <p class="description">
-                    Get health status and config for one hardware device.
-                </p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method post">POST</span>
-                    <span class="endpoint-path">/hardware/{name}/heartbeat</span>
-                </h3>
-                <p class="description">
-                    Device pushes heartbeat with optional config and details. Must be registered first via <code>/settings/hardware</code>.
-                </p>
-                <div class="params">
-                    <h4>Request Body:</h4>
-                    <div class="param">
-                        <span class="param-name">health</span>
-                        <span class="param-required">required</span>
-                        <p>ok, warning, error, or killed</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">config</span>
-                        <p>Device config (IP, firmware, location, etc.)</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">details</span>
-                        <p>Custom JSON data (CPU temp, uptime, status, etc.)</p>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- ============================================================ -->
-        <!-- GRADES                                                        -->
-        <!-- ============================================================ -->
-        <div class="content">
-            <h2 class="section-title">Grades</h2>
-            <p style="color: var(--muted); margin-bottom: 1rem;">
-                Proxy for the <a href="https://api.sercraft.ch/documentation" target="_blank">sercraft.ch Grade Tracker API</a>.
-                Login first to get an <code>X-Grade-Token</code>, then include it in all subsequent grade requests.
-            </p>
-
-            <!-- User Account -->
-            <h3 style="color: var(--text); margin-bottom: 1rem; font-size: 1.2rem;">Account</h3>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method post">POST</span>
-                    <span class="endpoint-path">/grade/user/auth</span>
-                </h3>
-                <p class="description">Login to the grade tracker. Returns an <code>X-Grade-Token</code> to use in all other grade requests.</p>
-                <div class="params">
-                    <h4>Request Body:</h4>
-                    <div class="param">
-                        <span class="param-name">user</span>
-                        <span class="param-required">required</span>
-                        <p>Grade tracker username</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">password</span>
-                        <span class="param-required">required</span>
-                        <p>Grade tracker password</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method post">POST</span>
-                    <span class="endpoint-path">/grade/user</span>
-                </h3>
-                <p class="description">Register a new grade tracker account.</p>
-                <div class="params">
-                    <h4>Query Parameters:</h4>
-                    <div class="param">
-                        <span class="param-name">username</span>
-                        <span class="param-required">required</span>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">password</span>
-                        <span class="param-required">required</span>
-                    </div>
-                </div>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/grade/user</span>
-                </h3>
-                <p class="description">Get current grade tracker user profile.</p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method patch">PATCH</span>
-                    <span class="endpoint-path">/grade/user</span>
-                </h3>
-                <p class="description">Change username or password. Provide <code>new_password</code> or <code>new_username</code> along with current <code>password</code>.</p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method delete">DELETE</span>
-                    <span class="endpoint-path">/grade/user</span>
-                </h3>
-                <p class="description">Delete the grade tracker account.</p>
-            </div>
-
-            <!-- Subjects -->
-            <h3 style="color: var(--text); margin: 1.5rem 0 1rem; font-size: 1.2rem;">Subjects</h3>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/grade/subjects</span>
-                </h3>
-                <p class="description">List all subjects. Pass <code>subject_id</code> to get a single subject.</p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method post">POST</span>
-                    <span class="endpoint-path">/grade/subjects</span>
-                </h3>
-                <p class="description">Create a new subject.</p>
-                <div class="params">
-                    <h4>Query Parameters:</h4>
-                    <div class="param">
-                        <span class="param-name">name</span>
-                        <span class="param-required">required</span>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">average</span>
-                        <p>Initial average</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">points</span>
-                        <p>Initial points</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">num_exams</span>
-                        <p>Number of exams</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method put">PUT</span>
-                    <span class="endpoint-path">/grade/subjects</span>
-                </h3>
-                <p class="description">Update a subject's name or average. Requires <code>subject_id</code>.</p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method delete">DELETE</span>
-                    <span class="endpoint-path">/grade/subjects</span>
-                </h3>
-                <p class="description">Delete a subject. Requires <code>subject_id</code>.</p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/grade/subjects/exams</span>
-                </h3>
-                <p class="description">Get all exams for a specific subject. Requires <code>subject_id</code>.</p>
-            </div>
-
-            <!-- Exams -->
-            <h3 style="color: var(--text); margin: 1.5rem 0 1rem; font-size: 1.2rem;">Exams</h3>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/grade/exam</span>
-                </h3>
-                <p class="description">List all exams. Pass <code>exam_id</code> to get a single exam.</p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method post">POST</span>
-                    <span class="endpoint-path">/grade/exams</span>
-                </h3>
-                <p class="description">Create a new exam entry.</p>
-                <div class="params">
-                    <h4>Query Parameters:</h4>
-                    <div class="param">
-                        <span class="param-name">subject_id</span>
-                        <span class="param-required">required</span>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">name</span>
-                        <span class="param-required">required</span>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">grade</span>
-                        <span class="param-required">required</span>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">weight</span>
-                        <span class="param-required">required</span>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">details</span>
-                        <span class="param-required">required</span>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">date</span>
-                        <p>YYYY-MM-DD (defaults to today)</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method put">PUT</span>
-                    <span class="endpoint-path">/grade/exams</span>
-                </h3>
-                <p class="description">Update an exam. Requires <code>exam_id</code> and at least one field to change.</p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method delete">DELETE</span>
-                    <span class="endpoint-path">/grade/exams</span>
-                </h3>
-                <p class="description">Delete an exam. Requires <code>exam_id</code>.</p>
-            </div>
-        </div>
-
-        <!-- ============================================================ -->
-        <!-- SETTINGS (ADMIN)                                              -->
-        <!-- ============================================================ -->
-        <div class="content">
-            <h2 class="section-title">Settings</h2>
-            <p style="color: var(--muted); margin-bottom: 1rem;">
-                Live configuration — changes take effect immediately, no server restart needed. Role badges show the <em>minimum</em> role required.
-            </p>
-
-            <!-- Users -->
-            <h3 style="color: var(--text); margin-bottom: 1rem; font-size: 1.2rem;">Users</h3>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/settings/users</span>
-                    <span class="role-badge role-admin">admin+</span>
-                </h3>
-                <p class="description">List all user accounts.</p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method post">POST</span>
-                    <span class="endpoint-path">/settings/users</span>
-                    <span class="role-badge role-admin">admin+</span>
-                </h3>
-                <p class="description">Create a new user.</p>
-                <div class="params">
-                    <h4>Request Body:</h4>
-                    <div class="param">
-                        <span class="param-name">username</span>
-                        <span class="param-required">required</span>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">password</span>
-                        <span class="param-required">required</span>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">role</span>
-                        <p>user, admin, superAdmin, or Root (default: user)</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method post">POST</span>
-                    <span class="endpoint-path">/settings/users/{id}/enable</span>
-                    <span class="role-badge role-admin">admin+</span>
-                </h3>
-                <p class="description">Re-enable a disabled user account.</p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method post">POST</span>
-                    <span class="endpoint-path">/settings/users/{id}/disable</span>
-                    <span class="role-badge role-admin">admin+</span>
-                </h3>
-                <p class="description">Disable a user account (blocks login). Cannot disable your own account.</p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method put">PUT</span>
-                    <span class="endpoint-path">/settings/users/{id}</span>
-                    <span class="role-badge role-super">superAdmin+</span>
-                </h3>
-                <p class="description">Change a user's role or password.</p>
-                <div class="params">
-                    <h4>Request Body (all optional):</h4>
-                    <div class="param">
-                        <span class="param-name">role</span>
-                        <p>New role (user, admin, superAdmin, Root)</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">password</span>
-                        <p>New password</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method delete">DELETE</span>
-                    <span class="endpoint-path">/settings/users/{id}</span>
-                    <span class="role-badge role-root">Root</span>
-                </h3>
-                <p class="description">Permanently delete a user. Cannot delete your own account.</p>
-            </div>
-
-            <!-- APIs -->
-            <h3 style="color: var(--text); margin: 1.5rem 0 1rem; font-size: 1.2rem;">APIs</h3>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/settings/apis</span>
-                    <span class="role-badge role-admin">admin+</span>
-                </h3>
-                <p class="description">List all API configurations (name, active status, max calls / hour).</p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/settings/apis/{name}</span>
-                    <span class="role-badge role-admin">admin+</span>
-                </h3>
-                <p class="description">Get config for a single API (e.g. <code>nasa</code>, <code>openweather</code>).</p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method put">PUT</span>
-                    <span class="endpoint-path">/settings/apis/{name}</span>
-                    <span class="role-badge role-super">superAdmin+</span>
-                </h3>
-                <p class="description">Toggle an API on/off or change its hourly call limit.</p>
-                <div class="params">
-                    <h4>Request Body (all optional):</h4>
-                    <div class="param">
-                        <span class="param-name">is_active</span>
-                        <p>true or false</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">max_calls_per_hour</span>
-                        <p>New quota limit</p>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Roles -->
-            <h3 style="color: var(--text); margin: 1.5rem 0 1rem; font-size: 1.2rem;">Roles</h3>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/settings/roles</span>
-                    <span class="role-badge role-admin">admin+</span>
-                </h3>
-                <p class="description">List all roles and their hourly request limits.</p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method put">PUT</span>
-                    <span class="endpoint-path">/settings/roles/{role}</span>
-                    <span class="role-badge role-root">Root</span>
-                </h3>
-                <p class="description">Change a role's max calls per hour or active status.</p>
-                <div class="params">
-                    <h4>Request Body (all optional):</h4>
-                    <div class="param">
-                        <span class="param-name">max_calls_per_hour</span>
-                        <p>New limit</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">is_active</span>
-                        <p>true or false</p>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Software Settings -->
-            <h3 style="color: var(--text); margin: 1.5rem 0 1rem; font-size: 1.2rem;">Software</h3>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/settings/software</span>
-                    <span class="role-badge role-admin">admin+</span>
-                </h3>
-                <p class="description">List all registered software entries with active status.</p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method post">POST</span>
-                    <span class="endpoint-path">/settings/software</span>
-                    <span class="role-badge role-admin">admin+</span>
-                </h3>
-                <p class="description">Register a new software entry for health monitoring.</p>
-                <div class="params">
-                    <h4>Request Body:</h4>
-                    <div class="param">
-                        <span class="param-name">name</span>
-                        <span class="param-required">required</span>
-                        <p>Unique software name (e.g. <code>python-cli-tools</code>)</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method put">PUT</span>
-                    <span class="endpoint-path">/settings/software/{name}</span>
-                    <span class="role-badge role-super">superAdmin+</span>
-                </h3>
-                <p class="description">Toggle software active status or server-side blocking (three-tier control).</p>
-                <div class="params">
-                    <h4>Request Body (all optional):</h4>
-                    <div class="param">
-                        <span class="param-name">is_active</span>
-                        <p>Device-side signal (soft block)</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">server_enabled</span>
-                        <p>Server-side blocking (hard block via 503)</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method delete">DELETE</span>
-                    <span class="endpoint-path">/settings/software/{name}</span>
-                    <span class="role-badge role-root">Root</span>
-                </h3>
-                <p class="description">Permanently delete a software entry.</p>
-            </div>
-
-            <!-- Hardware Settings -->
-            <h3 style="color: var(--text); margin: 1.5rem 0 1rem; font-size: 1.2rem;">Hardware</h3>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method get">GET</span>
-                    <span class="endpoint-path">/settings/hardware</span>
-                    <span class="role-badge role-admin">admin+</span>
-                </h3>
-                <p class="description">List all registered hardware devices with config and active status.</p>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method post">POST</span>
-                    <span class="endpoint-path">/settings/hardware</span>
-                    <span class="role-badge role-admin">admin+</span>
-                </h3>
-                <p class="description">Register a new hardware device for health monitoring.</p>
-                <div class="params">
-                    <h4>Request Body:</h4>
-                    <div class="param">
-                        <span class="param-name">name</span>
-                        <span class="param-required">required</span>
-                        <p>Unique device name (e.g. <code>router-hall</code>)</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">config</span>
-                        <p>Initial device config (JSON object)</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method put">PUT</span>
-                    <span class="endpoint-path">/settings/hardware/{name}</span>
-                    <span class="role-badge role-super">superAdmin+</span>
-                </h3>
-                <p class="description">Update device config, active status, or server-side blocking (three-tier control).</p>
-                <div class="params">
-                    <h4>Request Body (all optional):</h4>
-                    <div class="param">
-                        <span class="param-name">config</span>
-                        <p>Device configuration (pushed to device on next heartbeat)</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">is_active</span>
-                        <p>Device-side signal (soft block)</p>
-                    </div>
-                    <div class="param">
-                        <span class="param-name">server_enabled</span>
-                        <p>Server-side blocking (hard block via 503)</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="endpoint">
-                <h3>
-                    <span class="method delete">DELETE</span>
-                    <span class="endpoint-path">/settings/hardware/{name}</span>
-                    <span class="role-badge role-root">Root</span>
-                </h3>
-                <p class="description">Permanently delete a hardware device entry.</p>
-            </div>
-        </div>
-
-        <!-- ============================================================ -->
-        <!-- FOOTER                                                        -->
-        <!-- ============================================================ -->
-        <div class="footer">
-            <p>© 2026 <strong>JestingDart4369</strong> | API Gateway</p>
-            <p style="margin-top: 0.5rem;">
-                <a href="https://github.com/JestingDart4369/ApiServer_Novaroma" target="_blank">GitHub Repository</a> |
-                <a href="https://github.com/JestingDart4369/ApiServer_Novaroma/wiki" target="_blank">Wiki</a> |
-                <a href="https://github.com/JestingDart4369/ApiServer_Novaroma/issues" target="_blank">Issues</a>
-            </p>
-            <p style="margin-top: 0.5rem; font-size: 0.9rem;">
-                Built with <a href="https://fastapi.tiangolo.com/" target="_blank">FastAPI</a> |
-                Deployed with <a href="https://www.cloudflare.com/products/tunnel/" target="_blank">Cloudflare Tunnel</a>
-            </p>
-        </div>
+        </section>
+
+        <section class="projects-section" aria-labelledby="areas-title">
+            <h2 id="areas-title">Areas</h2>
+            <p id="areas-intro">Loading the endpoint list...</p>
+            <div class="projects-grid" id="areas-grid"></div>
+            <p id="areas-note" hidden>The endpoint list could not be loaded. <a href="/endpoints">Open the endpoint tree</a> instead.</p>
+        </section>
+
+        <section class="services-section quick" aria-labelledby="quick-title">
+            <h2 id="quick-title">Quick start</h2>
+            <p>Log in once, then send the token with every call. A token lasts one hour.</p>
+            <h3>1. Get a token</h3>
+            <pre><code>curl -X POST https://api.novaroma-homelab.uk/v1/auth/tokens \
+  -H "Content-Type: application/json" \
+  -d '{"username":"YOUR_USERNAME","password":"YOUR_PASSWORD"}'</code></pre>
+            <h3>2. Call an endpoint</h3>
+            <pre><code>curl "https://api.novaroma-homelab.uk/v1/weather/current?city=Zurich" \
+  -H "Authorization: Bearer YOUR_TOKEN"</code></pre>
+            <p>Errors on <code>/v1</code> are <a href="https://www.rfc-editor.org/rfc/rfc9457" target="_blank" rel="noopener">RFC 9457</a> problem details. The older unversioned paths still work but are deprecated: each answers with a <code>Deprecation</code> header and names its replacement.</p>
+        </section>
     </div>
 
-    <script>
-        function applySeason() {
-            const month = new Date().getMonth() + 1;
-            let season, label;
+    <aside class="info-panel" aria-label="About this API">
+        <div class="info-block">
+            <h2>API Status</h2>
+            <div aria-live="polite">
+                <p id="status-text">Checking...</p>
+                <p id="parts-text"></p>
+            </div>
+        </div>
+        <div class="info-block">
+            <h2>Base URL</h2>
+            <p><span class="endpoint-url">https://api.novaroma-homelab.uk</span></p>
+            <p>Current version: v1. Unversioned paths still work but are deprecated.</p>
+        </div>
+        <div class="techstack-block">
+            <h3>Techstack</h3>
+            <div class="tags">
+                <span class="tag">FastAPI</span>
+                <span class="tag">Python</span>
+                <span class="tag">SQLite</span>
+                <span class="tag">Docker</span>
+                <span class="tag">Cloudflare Tunnel</span>
+            </div>
+        </div>
+        <div class="info-block">
+            <h2>Appearance</h2>
+            <p>Dark mode follows your device. You can also pick a season.</p>
+            <div class="season-picker" role="group" aria-label="Season">
+                <button type="button" class="btn-secondary season-option" data-season="standard" aria-pressed="true">Standard</button>
+                <button type="button" class="btn-secondary season-option" data-season="fruehling" aria-pressed="false">Frühling</button>
+                <button type="button" class="btn-secondary season-option" data-season="sommer" aria-pressed="false">Sommer</button>
+                <button type="button" class="btn-secondary season-option" data-season="herbst" aria-pressed="false">Herbst</button>
+                <button type="button" class="btn-secondary season-option" data-season="winter" aria-pressed="false">Winter</button>
+            </div>
+        </div>
+    </aside>
+</main>
 
-            if (month >= 3 && month <= 5) {
-                season = 'spring';
-                label = 'Frühling';
-            } else if (month >= 6 && month <= 8) {
-                season = 'summer';
-                label = 'Sommer';
-            } else if (month >= 9 && month <= 11) {
-                season = 'autumn';
-                label = 'Herbst';
-            } else {
-                season = 'winter';
-                label = 'Winter';
-            }
+<hr class="divider-bottom">
+<footer>
+    <p><button class="season-switch" type="button" aria-label="Season mode">© <span id="year">2026</span> JestingDart4369</button> • novaroma-homelab.uk</p>
+    <nav class="footer-nav" aria-label="Footer">
+        <a href="/endpoints">Endpoints</a>
+        <a href="/docs">Docs</a>
+        <a href="#top">Top</a>
+    </nav>
+</footer>
+<p id="season-live" class="sr-only" aria-live="polite"></p>
 
-            document.body.className = season;
-            document.getElementById('seasonIndicator').textContent = label;
-        }
+<script>
+(function () {
+    'use strict';
 
-        applySeason();
-    </script>
+    var SEASONS = ['standard', 'fruehling', 'sommer', 'herbst', 'winter'];
+    var NAMES = { standard: 'Standard', fruehling: 'Frühling', sommer: 'Sommer', herbst: 'Herbst', winter: 'Winter' };
+    var html = document.documentElement;
+    var $ = function (id) { return document.getElementById(id); };
+
+    $('year').textContent = String(new Date().getFullYear());
+
+    // ---- seasons: Standard is the default look; the choice is remembered in a cookie ---------------------------------
+    function current() { return html.getAttribute('data-season') || 'standard'; }
+    function monthSeason() {
+        var month = new Date().getMonth() + 1;
+        return month >= 3 && month <= 5 ? 'fruehling' : month >= 6 && month <= 8 ? 'sommer' : month >= 9 && month <= 11 ? 'herbst' : 'winter';
+    }
+    function showSeason(season) {
+        if (season === 'standard') html.removeAttribute('data-season'); else html.setAttribute('data-season', season);
+        Array.prototype.forEach.call(document.querySelectorAll('.season-option'), function (button) {
+            button.setAttribute('aria-pressed', button.dataset.season === season ? 'true' : 'false');
+        });
+    }
+    function chooseSeason(season) {
+        showSeason(season);
+        document.cookie = 'season=' + season + '; Max-Age=31536000; Path=/; SameSite=Lax' + (window.location.protocol === 'https:' ? '; Secure' : '');
+    }
+    var saved = document.cookie.match(/(?:^|;\s*)season=([^;]*)/);
+    showSeason(saved && SEASONS.indexOf(saved[1]) >= 0 ? saved[1] : 'standard');
+
+    Array.prototype.forEach.call(document.querySelectorAll('.season-option'), function (button) {
+        button.addEventListener('click', function () { chooseSeason(button.dataset.season); });
+    });
+
+    // The footer switch: five presses turn season mode on (this month's season) or off again, and it says so.
+    var presses = 0, pressTimer = null;
+    document.querySelector('.season-switch').addEventListener('click', function () {
+        presses += 1;
+        clearTimeout(pressTimer);
+        pressTimer = setTimeout(function () { presses = 0; }, 2500);
+        if (presses < 5) return;
+        presses = 0;
+        var next = current() === 'standard' ? monthSeason() : 'standard';
+        chooseSeason(next);
+        $('season-live').textContent = next === 'standard' ? 'Season mode off' : 'Season mode on: ' + NAMES[next];
+    });
+
+    // ---- the menu on phones ---------------------------------------------------------------------------------------------
+    var burger = document.querySelector('.hamburger-menu'), links = $('nav-links');
+    function setMenu(open) {
+        links.classList.toggle('open', open);
+        burger.classList.toggle('open', open);
+        burger.setAttribute('aria-expanded', open ? 'true' : 'false');
+        burger.setAttribute('aria-label', open ? 'Close navigation menu' : 'Open navigation menu');
+    }
+    burger.addEventListener('click', function () { setMenu(!links.classList.contains('open')); });
+    document.addEventListener('keydown', function (event) { if (event.key === 'Escape') setMenu(false); });
+
+    // ---- live status ------------------------------------------------------------------------------------------------------
+    var status = fetch('/health').then(function (response) {
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        $('status-text').textContent = 'Online — API responding: ' + response.status;
+    }).catch(function () { $('status-text').textContent = 'Offline'; });
+
+    var parts = fetch('/v1/health').then(function (response) { return response.json(); }).then(function (data) {
+        if (['ok', 'degraded', 'down'].indexOf(data.status) >= 0) $('parts-text').textContent = 'Parts: ' + data.status;
+    }).catch(function () { $('parts-text').textContent = ''; });
+
+    // ---- the areas, counted from the API description so they cannot go stale --------------------------------------------
+    var OPERATIONS = ['get', 'post', 'put', 'patch', 'delete', 'head'];
+    var areas = fetch('/openapi.json').then(function (response) {
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.json();
+    }).then(function (spec) {
+        var counts = {};
+        Object.keys(spec.paths || {}).forEach(function (path) {
+            if (path.indexOf('/v1/') !== 0) return;
+            var area = path.split('/')[2];
+            if (!area) return;
+            var operations = Object.keys(spec.paths[path]).filter(function (method) { return OPERATIONS.indexOf(method) >= 0; }).length;
+            counts[area] = (counts[area] || 0) + operations;
+        });
+        var names = Object.keys(counts).sort();
+        var total = names.reduce(function (sum, name) { return sum + counts[name]; }, 0);
+        $('areas-intro').textContent = total + ' endpoints in ' + names.length + ' areas. Select an area to open it in the endpoint tree.';
+        var grid = $('areas-grid');
+        names.forEach(function (name) {
+            var card = document.createElement('div');
+            card.className = 'project-card';
+            card.setAttribute('data-count', String(counts[name]));
+            var tag = document.createElement('span'); tag.className = 'card-tag'; tag.textContent = 'v1';
+            var title = document.createElement('h3'); title.textContent = name;
+            var text = document.createElement('p'); text.textContent = counts[name] + (counts[name] === 1 ? ' endpoint' : ' endpoints');
+            var open = document.createElement('a'); open.className = 'btn-secondary'; open.textContent = 'Open in tree';
+            open.setAttribute('href', '/endpoints#/v1/' + encodeURIComponent(name));
+            [tag, title, text, open].forEach(function (child) { card.appendChild(child); });
+            grid.appendChild(card);
+        });
+    }).catch(function () {
+        $('areas-intro').textContent = '';
+        $('areas-note').hidden = false;
+    });
+
+    Promise.all([status, parts, areas]).then(function () {
+        html.dataset.ready = '1';
+        document.dispatchEvent(new CustomEvent('home:ready'));
+    });
+})();
+</script>
 </body>
 </html>
