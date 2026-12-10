@@ -169,45 +169,58 @@ def custom_openapi():
 
 app.openapi = custom_openapi
 
+# The season is a visitor setting (Standard by default, never picked by the month). All pages read the same `season`
+# cookie, which the homepage and /endpoints set; this script applies it before the first paint and names it.
 SEASON_JS = """
+var NOVAROMA_SEASONS = {fruehling: 'Frühling', sommer: 'Sommer', herbst: 'Herbst', winter: 'Winter'};
 function novaromaSeason() {
-    var m = new Date().getMonth() + 1;
-    if (m >= 3 && m <= 5) return ['spring', 'Frühling'];
-    if (m >= 6 && m <= 8) return ['summer', 'Sommer'];
-    if (m >= 9 && m <= 11) return ['autumn', 'Herbst'];
-    return ['winter', 'Winter'];
+    var match = document.cookie.match(/(?:^|;\\s*)season=([^;]*)/);
+    var key = match && NOVAROMA_SEASONS.hasOwnProperty(match[1]) ? match[1] : 'standard';
+    return [key, key === 'standard' ? 'Standard' : NOVAROMA_SEASONS[key]];
 }
 """
 
-SWAGGER_HEADER = (
-    '<header class="nr-header">'
-    '<img src="/logo.webp" alt="Novaroma Logo" width="48" height="48">'
-    '<div><div class="nr-title">Novaroma-Homelab</div><div class="nr-sub">API Docs</div></div>'
-    '<span class="nr-season" id="nr-season"></span></header>'
-    '<script>' + SEASON_JS +
-    'var s = novaromaSeason(); document.documentElement.dataset.season = s[0];'
-    'document.getElementById("nr-season").textContent = s[1];</script>'
+SEASON_BOOT = '<script>' + SEASON_JS + (
+    "var s = novaromaSeason(); if (s[0] !== 'standard') document.documentElement.setAttribute('data-season', s[0]);</script>"
 )
+
+def docs_header(current: str, skip_target: str) -> str:
+    """The site header shared by /docs and /redoc: skip link, logo, navigation, Main Site pill, season line."""
+    def link(href: str, label: str) -> str:
+        mark = ' aria-current="page"' if href == current else ""
+        return f'<a href="{href}"{mark}>{label}</a>'
+    return (
+        f'<a class="nr-skip" href="#{skip_target}">Skip to the API documentation</a>'
+        '<header class="nr-header">'
+        '<a href="/"><img src="/logo.webp" alt="Novaroma Logo" width="48" height="48"></a>'
+        '<div><div class="nr-title">Novaroma-Homelab</div><div class="nr-sub">API Docs</div></div>'
+        '<nav class="nr-nav" aria-label="Pages">'
+        + link("/", "Overview") + link("/endpoints", "Endpoints") + link("/docs", "Swagger UI") + link("/redoc", "ReDoc")
+        + '<a class="nr-main-site" href="https://novaroma-homelab.uk" target="_blank" rel="noopener">Main Site</a>'
+        '</nav></header>'
+        '<p class="nr-appearance">Season: <span id="nr-season"></span>. <a href="/#appearance">Change it on the homepage</a>.</p>'
+        '<script>document.getElementById("nr-season").textContent = novaromaSeason()[1];</script>'
+    )
 
 # Swagger UI / ReDoc with the Nova Roma design system
 @app.get("/docs", response_class=HTMLResponse, include_in_schema=False)
 async def swagger_docs():
     css = (Path(__file__).parent / "templates" / "swagger-novaroma.css").read_text(encoding="utf-8")
     page = get_swagger_ui_html(openapi_url=app.openapi_url, title="Novaroma API Gateway - Docs").body.decode()
-    page = page.replace("</head>", f"{ICON_LINK}{FONT_LINK}<style>{css}</style></head>", 1)
-    return page.replace("<body>", f"<body>{SWAGGER_HEADER}", 1)
+    page = page.replace("</head>", f"{ICON_LINK}{FONT_LINK}{SEASON_BOOT}<style>{css}</style></head>", 1)
+    return page.replace("<body>", "<body>" + docs_header("/docs", "swagger-ui"), 1)
 
-REDOC_JS = "<script>" + SEASON_JS + """
+REDOC_JS = "<script>" + r"""
 (function () {
     var s = novaromaSeason()[0];
     var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     var light = {
-        spring: ['#fbf3f6', '#8e6271'], summer: ['#fdf8ea', '#836e42'],
-        autumn: ['#f8f0e6', '#85664c'], winter: ['#f1f5fa', '#5c7084']
+        standard: ['#f6f7fb', '#7e6e56'], fruehling: ['#fbf3f6', '#8e6271'], sommer: ['#fdf8ea', '#836e42'],
+        herbst: ['#f8f0e6', '#85664c'], winter: ['#f1f5fa', '#5c7084']
     };
     var night = {
-        spring: ['#1f0f14', '#cfa6b6'], summer: ['#1d1608', '#cdb67e'],
-        autumn: ['#1d1109', '#cfa883'], winter: ['#0e1620', '#9db6cc']
+        standard: ['#1b0e0f', '#b7a68b'], fruehling: ['#1f0f14', '#cfa6b6'], sommer: ['#1d1608', '#cdb67e'],
+        herbst: ['#1d1109', '#cfa883'], winter: ['#0e1620', '#9db6cc']
     };
     var p = (dark ? night : light)[s];
     var main = dark ? '#eee3c9' : '#5e282c';
@@ -224,13 +237,17 @@ REDOC_JS = "<script>" + SEASON_JS + """
     var css = document.createElement('style');
     css.textContent = 'body{background:' + p[0] + ';margin:0}.api-content{background:' + p[0] + '}';
     document.head.appendChild(css);
+    document.getElementById('nr-season').textContent = novaromaSeason()[1];
 })();
 </script>"""
 
 @app.get("/redoc", response_class=HTMLResponse, include_in_schema=False)
 async def redoc_docs():
+    css = (Path(__file__).parent / "templates" / "swagger-novaroma.css").read_text(encoding="utf-8")
     page = get_redoc_html(openapi_url=app.openapi_url, title="Novaroma API Gateway - ReDoc").body.decode()
-    page = page.replace("</head>", f"{ICON_LINK}{FONT_LINK}</head>", 1)
+    page = page.replace("</head>", f"{ICON_LINK}{FONT_LINK}{SEASON_BOOT}<style>{css}</style></head>", 1)
+    page = page.replace("<body>", "<body>" + docs_header("/redoc", "redoc-content"), 1)
+    page = page.replace("<redoc ", '<redoc id="redoc-content" tabindex="-1" ', 1)
     return page.replace("</redoc>", f"</redoc>{REDOC_JS}", 1)
 
 # ============================================================

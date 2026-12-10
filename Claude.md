@@ -560,7 +560,8 @@ The homepage (`app/templates/index.html`) follows the current Nova Roma design s
 - **Rules kept**: 24px / 6px radii, pill controls, 2px outlines, no shadows, body text >= 0.95rem, underlined links in running text, visible focus ring (near-black light, amber dark), reduced-motion and `prefers-contrast: more`, 44px touch targets on phones, no emoji in headings/buttons, English first person.
 - **Content**: public pages (endpoint tree, Swagger UI, ReDoc, OpenAPI), live "Areas" built from `/openapi.json`, API status from `/health` and `/v1/health`, quick start. The old hand-written endpoint list is gone; `/endpoints` shows the tree.
 - **Scripts** use text-only DOM (no `innerHTML`, no inline handlers).
-- **Tests**: `tests/js/home.test.js` (jsdom) and `tests/test_home_page.py`. `/endpoints`, `/docs`, `/redoc` and the control page still use the older month-based seasons.
+- **Tests**: `tests/js/home.test.js` (jsdom) and `tests/test_home_page.py`.
+- **Other pages**: `/endpoints` (own inline CSS, same tokens), `/docs` and `/redoc` (shared `app/templates/swagger-novaroma.css`, header built by `docs_header()` in `app/main.py`) and `site/discobox/control.html` (inherits the site's tokens, with Standard fallbacks) follow the same system. All of them read the one `season` cookie (`fruehling|sommer|herbst|winter`; no cookie = Standard); it is set on the homepage (`#appearance`) and on `/endpoints`. Tests: `tests/test_pages_design.py`, `tests/js/endpoints.test.js`. Swagger UI and ReDoc load from a CDN, so only their header, tokens and stylesheet are checkable offline.
 
 ## Deployment
 | Variable | Purpose |

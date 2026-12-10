@@ -5,14 +5,16 @@
   --nr-accent: #eee3c9;
   --nr-muted: #7e6e56;
   --nr-btn-pressed: #451d20;
+  --nr-focus-ring: #190607;
+  --nr-focus-offset: 2px;
   --nr-disabled-fill: #ebe8e2;
   --nr-disabled-border: #cfc8bc;
   --nr-disabled-ink: #857c6e;
   --nr-line: 2px;
   --nr-radius-pill: 999px;
-  --nr-radius-card: 21px;
+  --nr-radius-card: 24px;
   --nr-radius-sm: 6px;
-  --nr-corner-radius: 26px;
+  --nr-corner-radius: 24px;
   --nr-font-sans: Roboto, sans-serif;
   --nr-font-mono: monospace;
 }
@@ -28,6 +30,8 @@
     --nr-disabled-fill: #2a2020;
     --nr-disabled-border: #3e3333;
     --nr-disabled-ink: #8a7f73;
+    --nr-focus-ring: #f2a93b;
+    --nr-focus-offset: 3px;
   }
 }
 
@@ -41,6 +45,8 @@
   --nr-disabled-fill: #2a2020;
   --nr-disabled-border: #3e3333;
   --nr-disabled-ink: #8a7f73;
+  --nr-focus-ring: #f2a93b;
+  --nr-focus-offset: 3px;
 }
 
 body {
@@ -281,8 +287,8 @@ body {
 .swagger-ui input[type=password]:focus,
 .swagger-ui textarea:focus {
   border-color: var(--nr-main) !important;
-  outline: 3px solid var(--nr-text) !important;
-  outline-offset: 2px !important;
+  outline: 3px solid var(--nr-focus-ring) !important;
+  outline-offset: var(--nr-focus-offset) !important;
 }
 
 .swagger-ui select {
@@ -432,12 +438,20 @@ body {
   fill: var(--nr-main) !important;
 }
 
-/* Header with logo and season badge */
+/* Header, as on every page of the site: skip link, logo, title, navigation, Main Site pill, then the 2px rule */
+.nr-skip {
+  position: absolute; left: 1rem; top: -4rem; padding: 0.4rem 1.2rem; z-index: 1000;
+  background: var(--nr-accent); color: var(--nr-main); border: var(--nr-line) solid var(--nr-main);
+  border-radius: var(--nr-radius-pill); font-family: var(--nr-font-sans);
+}
+.nr-skip:focus { top: 0.5rem; }
+
 .nr-header {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 1rem 2rem;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 2rem;
   border-bottom: var(--nr-line) solid var(--nr-main);
   background: var(--nr-bg);
   font-family: var(--nr-font-sans);
@@ -456,20 +470,57 @@ body {
 }
 
 .nr-sub {
-  color: var(--nr-muted);
+  color: var(--nr-main);
   font-size: 0.75rem;
 }
 
-.nr-season {
+.nr-nav {
   margin-left: auto;
-  background: var(--nr-season);
-  color: var(--nr-main);
-  border: var(--nr-line) solid var(--nr-main);
-  border-radius: var(--nr-radius-pill);
-  padding: 0.4rem 1.2rem;
-  font-size: 0.9rem;
-  font-weight: 600;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
 }
+
+.nr-nav a,
+.nr-main-site {
+  font-size: 0.9rem;
+  padding: 6px 12px;
+  color: var(--nr-main);
+  text-decoration: none;
+  border: var(--nr-line) solid transparent;
+  border-radius: var(--nr-radius-pill);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.nr-nav a:hover { border-color: var(--nr-accent); }
+.nr-nav a[aria-current="page"] { background: var(--nr-accent); border-color: var(--nr-accent); }
+
+.nr-main-site {
+  background: var(--nr-accent);
+  border-color: var(--nr-main);
+  font-size: 0.85rem;
+  padding: 0.4rem 1.2rem;
+}
+
+.nr-main-site:hover { background: var(--nr-main); color: var(--nr-bg); }
+
+.nr-header a:focus-visible,
+.nr-skip:focus-visible {
+  outline: 3px solid var(--nr-focus-ring);
+  outline-offset: var(--nr-focus-offset);
+}
+
+.nr-appearance {
+  margin: 0;
+  padding: 0.5rem 2rem;
+  font-family: var(--nr-font-sans);
+  font-size: 0.95rem;
+  color: var(--nr-main);
+}
+
+.nr-appearance a { color: var(--nr-main); text-decoration: underline; }
+.nr-appearance a:focus-visible { outline: 3px solid var(--nr-focus-ring); outline-offset: var(--nr-focus-offset); }
 
 .swagger-ui .opblock-tag:hover,
 .swagger-ui .opblock.opblock-put .opblock-summary-method {
@@ -481,21 +532,44 @@ body {
   border: var(--nr-line) solid var(--nr-main) !important;
 }
 
-/* Seasons: Frühling / Sommer / Herbst / Winter (set by data-season on <html>) */
-:root { --nr-season: #eee3c9; }
-:root[data-season="spring"] { --nr-bg: #fbf3f6; --nr-muted: #8e6271; --nr-season: #f5c2d6; }
-:root[data-season="summer"] { --nr-bg: #fdf8ea; --nr-muted: #836e42; --nr-season: #ffd66b; }
-:root[data-season="autumn"] { --nr-bg: #f8f0e6; --nr-muted: #85664c; --nr-season: #e8a63d; }
-:root[data-season="winter"] { --nr-bg: #f1f5fa; --nr-muted: #5c7084; --nr-season: #bfdcf5; }
+/* Seasons: Standard is the default; Frühling / Sommer / Herbst / Winter are opt-in (data-season on <html>, set from the shared `season` cookie) */
+:root { --nr-season: #eee3c9; --nr-season-ink: #886c2b; }
+:root[data-season="fruehling"] { --nr-bg: #fbf3f6; --nr-muted: #8e6271; --nr-season: #f5c2d6; --nr-season-ink: #d02267; }
+:root[data-season="sommer"] { --nr-bg: #fdf8ea; --nr-muted: #836e42; --nr-season: #ffd66b; --nr-season-ink: #916900; }
+:root[data-season="herbst"] { --nr-bg: #f8f0e6; --nr-muted: #85664c; --nr-season: #e8a63d; --nr-season-ink: #946212; }
+:root[data-season="winter"] { --nr-bg: #f1f5fa; --nr-muted: #5c7084; --nr-season: #bfdcf5; --nr-season-ink: #1d71b9; }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --nr-season: #6e3338; }
-  :root[data-season="spring"]:not([data-theme="light"]) { --nr-bg: #1f0f14; --nr-muted: #cfa6b6; --nr-season: #6b2c43; }
-  :root[data-season="summer"]:not([data-theme="light"]) { --nr-bg: #1d1608; --nr-muted: #cdb67e; --nr-season: #5a4510; }
-  :root[data-season="autumn"]:not([data-theme="light"]) { --nr-bg: #1d1109; --nr-muted: #cfa883; --nr-season: #6a4513; }
-  :root[data-season="winter"]:not([data-theme="light"]) { --nr-bg: #0e1620; --nr-muted: #9db6cc; --nr-season: #25405c; }
+  :root:not([data-theme="light"]) { --nr-season: #6e3338; --nr-season-ink: #eee3c9; }
+  :root[data-season="fruehling"]:not([data-theme="light"]) { --nr-bg: #1f0f14; --nr-muted: #cfa6b6; --nr-season: #6b2c43; --nr-season-ink: #f29bbb; }
+  :root[data-season="sommer"]:not([data-theme="light"]) { --nr-bg: #1d1608; --nr-muted: #cdb67e; --nr-season: #5a4510; --nr-season-ink: #f5cf5f; }
+  :root[data-season="herbst"]:not([data-theme="light"]) { --nr-bg: #1d1109; --nr-muted: #cfa883; --nr-season: #6a4513; --nr-season-ink: #eeb25a; }
+  :root[data-season="winter"]:not([data-theme="light"]) { --nr-bg: #0e1620; --nr-muted: #9db6cc; --nr-season: #25405c; --nr-season-ink: #8dc2ee; }
 }
 
 @media (max-width: 768px) {
   .nr-header { padding: 1rem; }
+}
+
+/* Phones: 44px touch targets */
+@media (max-width: 768px) {
+  .nr-nav a, .nr-main-site { min-height: 44px; display: inline-flex; align-items: center; }
+  .nr-appearance { padding: 0.5rem 1rem; }
+}
+
+/* Reduce motion: every animation and transition */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Increased contrast: outlines and secondary text move to the brand ink */
+@media (prefers-contrast: more) {
+  .swagger-ui .scheme-container, .swagger-ui .opblock, .swagger-ui .opblock-tag,
+  .swagger-ui input[type=text], .swagger-ui input[type=password], .swagger-ui textarea, .swagger-ui select { border-color: var(--nr-main) !important; }
+  .swagger-ui .opblock-tag small, .swagger-ui .info a:hover { color: var(--nr-main) !important; }
 }

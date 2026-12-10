@@ -10,76 +10,110 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;600;700&display=swap" rel="stylesheet">
+    <script>
+        // Apply the saved season before the first paint (the cookie is set by the Appearance setting on this page or the homepage).
+        (function () {
+            var match = document.cookie.match(/(?:^|;\s*)season=([^;]*)/);
+            if (match && ['fruehling', 'sommer', 'herbst', 'winter'].indexOf(match[1]) >= 0) {
+                document.documentElement.setAttribute('data-season', match[1]);
+            }
+        })();
+    </script>
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-
-        /* Nova Roma design system: Standard theme, seasons and dark */
+        /* Nova Roma design system: tokens (Standard), seasons, dark, and the component styles of the main site. */
         :root {
             --bg: #f6f7fb; --main: #5e282c; --text: #190607; --accent: #eee3c9; --muted: #7e6e56;
-            --season: #eee3c9; --btn-pressed: #451d20;
+            --season: #eee3c9; --season-ink: #886c2b; --btn-pressed: #451d20; --focus-ring: #190607;
+            --disabled-fill: #ebe8e2; --disabled-border: #cfc8bc; --disabled-ink: #857c6e;
             --line: 2px; --hairline: 1px;
+            --corner-radius: 24px; --radius-sm: 6px; --radius-pill: 999px;
+            --padding: 1rem;
             --font-sans: Roboto, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
             --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         }
-        body.spring { --bg: #fbf3f6; --muted: #8e6271; --season: #f5c2d6; }
-        body.summer { --bg: #fdf8ea; --muted: #836e42; --season: #ffd66b; }
-        body.autumn { --bg: #f8f0e6; --muted: #85664c; --season: #e8a63d; }
-        body.winter { --bg: #f1f5fa; --muted: #5c7084; --season: #bfdcf5; }
+        html[data-season="fruehling"] { --bg: #fbf3f6; --muted: #8e6271; --season: #f5c2d6; --season-ink: #d02267; }
+        html[data-season="sommer"]    { --bg: #fdf8ea; --muted: #836e42; --season: #ffd66b; --season-ink: #916900; }
+        html[data-season="herbst"]    { --bg: #f8f0e6; --muted: #85664c; --season: #e8a63d; --season-ink: #946212; }
+        html[data-season="winter"]    { --bg: #f1f5fa; --muted: #5c7084; --season: #bfdcf5; --season-ink: #1d71b9; }
         @media (prefers-color-scheme: dark) {
-            :root { --bg: #1b0e0f; --main: #eee3c9; --text: #fff8ea; --accent: #6e3338; --muted: #b7a68b; --season: #6e3338; --btn-pressed: #cfc2a3; }
-            body.spring { --bg: #1f0f14; --muted: #cfa6b6; --season: #6b2c43; }
-            body.summer { --bg: #1d1608; --muted: #cdb67e; --season: #5a4510; }
-            body.autumn { --bg: #1d1109; --muted: #cfa883; --season: #6a4513; }
-            body.winter { --bg: #0e1620; --muted: #9db6cc; --season: #25405c; }
+            :root {
+                --bg: #1b0e0f; --main: #eee3c9; --text: #fff8ea; --accent: #6e3338; --muted: #b7a68b;
+                --season: #6e3338; --season-ink: #eee3c9; --btn-pressed: #cfc2a3; --focus-ring: #f2a93b;
+                --disabled-fill: #2a2020; --disabled-border: #3e3333; --disabled-ink: #8a7f73;
+            }
+            html[data-season="fruehling"] { --bg: #1f0f14; --muted: #cfa6b6; --season: #6b2c43; --season-ink: #f29bbb; }
+            html[data-season="sommer"]    { --bg: #1d1608; --muted: #cdb67e; --season: #5a4510; --season-ink: #f5cf5f; }
+            html[data-season="herbst"]    { --bg: #1d1109; --muted: #cfa883; --season: #6a4513; --season-ink: #eeb25a; }
+            html[data-season="winter"]    { --bg: #0e1620; --muted: #9db6cc; --season: #25405c; --season-ink: #8dc2ee; }
+            :focus-visible { outline-offset: 3px !important; }      /* wider gap so the amber ring stands apart from cream borders */
         }
 
-        body { font-family: var(--font-sans); line-height: 1.6; color: var(--main); background: var(--bg); min-height: 100vh; }
-        a { color: var(--main); }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: var(--font-sans); line-height: 1.6; color: var(--main); background: var(--bg); min-height: 100vh; display: flex; flex-direction: column; }
+        a { color: var(--main); text-decoration: underline; }
         a:hover { color: var(--muted); }
-        a:focus-visible, button:focus-visible, input:focus-visible, [role=treeitem]:focus-visible > .row {
-            outline: 3px solid var(--text); outline-offset: 2px;
-        }
-        [role=treeitem]:focus { outline: none; }
+        a:focus-visible, button:focus-visible, input:focus-visible, [role=treeitem]:focus-visible > .row { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+        [role=treeitem]:focus { outline: none; }          /* the ring is drawn on the row (rule above) */
         [hidden] { display: none !important; }
-        .container { max-width: 1280px; margin: 0 auto; padding: 1.5rem 2rem 2rem; }
+        .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+        .skip-link { position: absolute; left: 1rem; top: -4rem; padding: 0.4rem 1.2rem; background: var(--accent); border: var(--line) solid var(--main); border-radius: var(--radius-pill); z-index: 200; }
+        .skip-link:focus { top: 0.5rem; }
 
-        .site-header { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding-bottom: 1rem; margin-bottom: 1.5rem; border-bottom: var(--line) solid var(--main); }
-        .site-header img { height: 48px; width: 48px; border-radius: 6px; }
-        .site-title { color: var(--text); font-weight: 600; line-height: 1.3; }
-        .site-sub { color: var(--muted); font-size: 0.75rem; }
-        .site-nav { margin-left: auto; display: flex; gap: 0.8rem; flex-wrap: wrap; align-items: center; }
-        .site-nav a, .season { padding: 0.3rem 1rem; border: var(--line) solid var(--main); border-radius: 999px; text-decoration: none; font-size: 0.9rem; }
-        .site-nav a:hover { background: var(--season); color: var(--main); }
-        .season { background: var(--season); font-weight: 600; }
+        /* Header and footer, as on every page of the site */
+        header.site-header { display: flex; align-items: center; gap: 1rem; padding: 0.75rem 2rem; }
+        .website-logo { height: 48px; width: auto; border-radius: var(--radius-sm); }
+        .website-title { min-width: 0; }
+        .site-title { font-size: 1rem; font-weight: 600; color: var(--text); line-height: 1.3; }
+        .website-title p:not(.site-title) { font-size: 0.75rem; color: var(--main); }
+        header nav { margin-left: auto; }
+        .nav-links { display: flex; gap: 1.5rem; list-style: none; }
+        .nav-links a { font-size: 0.9rem; padding: 6px 12px; border-radius: var(--radius-pill); border: var(--line) solid transparent; transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease; color: var(--main); display: inline-block; text-decoration: none; }
+        .nav-links a:hover { border-color: var(--accent); background: var(--bg); color: var(--main); }
+        .nav-links a.active { background: var(--accent); border-color: var(--accent); }
+        .hamburger-menu { display: none; background: var(--accent); border: 1px solid var(--main); border-radius: var(--corner-radius); color: var(--main); padding: 0.3rem 0.6rem; cursor: pointer; font-size: 1.2rem; }
+        .hamburger-menu::before { content: '\2630'; }
+        .btn-api { margin-left: 1.5rem; padding: 0.4rem 1.2rem; border: var(--line) solid var(--main); border-radius: var(--radius-pill); font-size: 0.85rem; white-space: nowrap; color: var(--main); background: var(--accent); text-decoration: none; transition: background-color 0.15s ease, color 0.15s ease; }
+        .btn-api:hover { background: var(--main); color: var(--bg); }
+        .divider-header, .divider-bottom { border: none; border-top: var(--line) solid var(--main); margin: 0 2rem; }
+        footer { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 2rem; font-size: 0.8rem; color: var(--main); }
+        .footer-nav { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+        .footer-nav a { font-size: 0.8rem; color: var(--main); border: var(--line) solid var(--accent); border-radius: var(--radius-pill); padding: 4px 14px; text-decoration: none; transition: border-color 0.2s ease; }
+        .footer-nav a:hover { border-color: var(--main); }
+        .season-switch { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; border-radius: var(--radius-pill); }
+        a:focus-visible, button:focus-visible { border-radius: var(--radius-pill); }
+        .container { max-width: 1280px; margin: 0 auto; padding: 2rem 2rem 2.5rem; width: 100%; flex: 1; }
 
         h1 { color: var(--text); font-size: 2.5rem; line-height: 1.2; margin-bottom: 0.5rem; }
-        .lead { max-width: 640px; margin-bottom: 1.25rem; }
+        .lead { max-width: 640px; margin-bottom: 1.25rem; line-height: 1.7; }
 
-        .controls { display: flex; flex-wrap: wrap; gap: 0.8rem 1.2rem; align-items: center; margin-bottom: 1rem; padding: 1rem; border: var(--line) solid var(--accent); border-radius: 26px; }
-        .controls label { font-size: 0.85rem; font-weight: 600; color: var(--text); }
-        #search { flex: 1 1 260px; min-width: 200px; padding: 0.4rem 1rem; font: inherit; color: var(--text); background: var(--bg); border: var(--line) solid var(--main); border-radius: 999px; }
+        .controls { display: flex; flex-wrap: wrap; gap: 0.8rem 1.2rem; align-items: center; margin-bottom: 1rem; padding: var(--padding); border: var(--line) solid var(--accent); border-radius: var(--corner-radius); }
+        .controls label { font-size: 0.95rem; font-weight: 600; color: var(--text); }
+        #search { flex: 1 1 260px; min-width: 200px; padding: 0.4rem 1rem; font: inherit; color: var(--text); background: var(--bg); border: var(--line) solid var(--main); border-radius: var(--radius-pill); }
         #methods { display: flex; gap: 0.4rem; flex-wrap: wrap; }
-        button { font: inherit; font-size: 0.85rem; padding: 0.3rem 1rem; color: var(--main); background: var(--bg); border: var(--line) solid var(--main); border-radius: 999px; cursor: pointer; transition: background-color 0.2s ease; }
+        button { font: inherit; font-size: 0.9rem; padding: 0.3rem 1rem; color: var(--main); background: var(--bg); border: var(--line) solid var(--main); border-radius: var(--radius-pill); cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; }
         button:hover { background: var(--season); }
         button[aria-pressed=true] { background: var(--main); color: var(--bg); font-weight: 700; }
+        .season-switch, .hamburger-menu { transition: none; }
+        .season-switch:hover { background: none; }
+        .hamburger-menu:hover { background: var(--accent); }
         .check { display: flex; gap: 0.4rem; align-items: center; }
 
-        #error { margin-bottom: 1rem; padding: 1rem; border: var(--line) solid var(--main); border-radius: 21px; font-weight: 600; }
+        #error { margin-bottom: 1rem; padding: var(--padding); border: var(--line) solid var(--main); border-radius: var(--corner-radius); font-weight: 600; }
 
         .layout { display: flex; gap: 1.5rem; align-items: flex-start; }
-        .tree-pane { flex: 1 1 380px; min-width: 0; padding: 1rem; border: var(--line) solid var(--accent); border-radius: 26px; max-height: 75vh; overflow: auto; }
+        .tree-pane { flex: 1 1 380px; min-width: 0; padding: var(--padding); border: var(--line) solid var(--accent); border-radius: var(--corner-radius); max-height: 75vh; overflow: auto; }
         .detail-pane { flex: 2 1 480px; min-width: 0; }
         #tree, #tree ul { list-style: none; }
         #tree ul[role=group] { margin-left: 1.1rem; padding-left: 0.4rem; border-left: var(--line) solid var(--accent); }
-        .row { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.6rem; border: var(--line) solid transparent; border-radius: 12px; cursor: pointer; transition: border-color 0.2s ease; }
+        .row { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.6rem; border: var(--line) solid transparent; border-radius: var(--radius-pill); cursor: pointer; transition: border-color 0.2s ease; }
         .row:hover { border-color: var(--main); }
         [aria-selected=true] > .row { background: var(--accent); border-color: var(--main); font-weight: 700; }
         .twisty { width: 1.1rem; text-align: center; flex: none; }
         .seg { font-family: var(--font-mono); font-size: 0.85rem; color: var(--text); overflow-wrap: anywhere; }
-        .count { margin-left: auto; font-size: 0.75rem; color: var(--muted); padding-left: 0.5rem; }
+        .count { margin-left: auto; font-size: 0.8rem; color: var(--muted); padding-left: 0.5rem; }
         .methods-inline { display: inline-flex; gap: 0.25rem; flex-wrap: wrap; }
 
-        .pill { display: inline-block; padding: 0 0.6rem; border: var(--line) solid var(--main); border-radius: 999px; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; line-height: 1.5; }
+        .pill { display: inline-block; padding: 0 0.6rem; border: var(--line) solid var(--main); border-radius: var(--radius-pill); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; line-height: 1.5; }
         .pill.get { background: var(--main); color: var(--bg); }
         .pill.post { background: var(--accent); color: var(--main); }
         .pill.put { background: var(--season); color: var(--main); }
@@ -88,53 +122,92 @@
 
         #detail h2 { color: var(--text); font-size: 1.3rem; margin-bottom: 0.25rem; overflow-wrap: anywhere; }
         .path { font-family: var(--font-mono); }
-        .hint { color: var(--muted); padding: 1rem; border: var(--line) dashed var(--accent); border-radius: 21px; }
-        .op { margin: 1rem 0; padding: 1rem 1.25rem; border: var(--line) solid var(--accent); border-radius: 21px; }
+        .hint { color: var(--main); padding: var(--padding); border: var(--line) dashed var(--accent); border-radius: var(--corner-radius); }
+        .op { margin: 1rem 0; padding: 1rem 1.25rem; border: var(--line) solid var(--accent); border-radius: var(--corner-radius); }
         .op > header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 0.5rem; }
         .summary { color: var(--text); font-weight: 700; }
-        .role, .badge { font-size: 0.75rem; padding: 0 0.7rem; border: var(--hairline) solid var(--main); border-radius: 999px; }
+        .role, .badge { font-size: 0.8rem; padding: 0 0.7rem; border: var(--hairline) solid var(--main); border-radius: var(--radius-pill); }
         .badge.deprecated { background: var(--season); font-weight: 700; }
-        .description { white-space: pre-wrap; font-size: 0.9rem; margin: 0.5rem 0; }
+        .description { white-space: pre-wrap; font-size: 0.95rem; margin: 0.5rem 0; }
         .op h3 { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text); margin: 0.9rem 0 0.3rem; }
-        table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+        table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
         th, td { text-align: left; vertical-align: top; padding: 0.3rem 0.6rem 0.3rem 0; border-bottom: var(--hairline) solid var(--accent); overflow-wrap: anywhere; }
         td:first-child { font-family: var(--font-mono); color: var(--text); }
         .req { font-weight: 700; }
-        .op ul { list-style: none; font-size: 0.85rem; }
-        .op li code, code { font-family: var(--font-mono); background: var(--accent); padding: 0.1rem 0.4rem; border-radius: 4px; font-size: 0.8rem; }
-        .actions { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; margin-top: 0.8rem; font-size: 0.85rem; }
-        #empty { margin-top: 0.5rem; padding: 0.5rem; color: var(--muted); }
-        .footer { margin-top: 2rem; padding-top: 1rem; border-top: var(--line) solid var(--main); font-size: 0.8rem; text-align: center; }
+        .op ul { list-style: none; font-size: 0.95rem; }
+        .op li code, code { font-family: var(--font-mono); background: var(--accent); padding: 0.1rem 0.4rem; border-radius: var(--radius-sm); font-size: 0.85rem; }
+        .actions { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; margin-top: 0.8rem; font-size: 0.95rem; }
+        #empty { margin-top: 0.5rem; padding: 0.5rem; color: var(--main); }
+        .appearance { margin-top: 1.5rem; padding: var(--padding); border: var(--line) solid var(--accent); border-radius: var(--corner-radius); }
+        .appearance h2 { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text); margin-bottom: 0.3rem; }
+        .appearance p { font-size: 0.95rem; margin-bottom: 0.6rem; }
+        .season-picker { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 
         @media (max-width: 768px) {
+            header.site-header { padding: 0.75rem 1rem; position: relative; }
+            .hamburger-menu { display: block; margin-left: 0; order: 3; }
+            .btn-api { margin-left: auto; order: 2; }
+            header nav { order: 4; width: auto; margin-left: 0; }
+            .nav-links { display: none; flex-direction: column; gap: 0.8rem; }
+            .nav-links.open { display: flex; position: absolute; top: 100%; left: 0; right: 0; background: var(--bg); padding: 1rem; border: var(--line) solid var(--accent); border-radius: var(--corner-radius); z-index: 100; margin: 1rem; }
+            .hamburger-menu.open { background: var(--main); color: var(--bg); }
             .container { padding: 1rem; }
             h1 { font-size: 1.8rem; }
             .layout { flex-direction: column; }
             .tree-pane, .detail-pane { width: 100%; flex: none; max-height: none; }
-            .site-nav { margin-left: 0; }
+            footer { flex-direction: column; gap: 0.8rem; text-align: center; }
+            footer .footer-nav { justify-content: center; }
+            /* Touch targets: 44px minimum on phones */
+            .nav-links a, .footer-nav a, .btn-api, button, .row { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+            .row { display: flex; justify-content: flex-start; }
+            .hamburger-menu { min-width: 44px; }
+            #search { min-height: 44px; }
+            .check { min-height: 44px; }
+            .check input { width: 1.4rem; height: 1.4rem; }
         }
+        @media (max-width: 400px) {
+            header.site-header { gap: 0.5rem; padding: 0.75rem 0.75rem; }
+            .website-title p:not(.site-title) { display: none; }
+            .website-logo { height: 44px; }
+            .btn-api { padding: 0.4rem 0.8rem; }
+        }
+
+        /* Reduce motion: every animation and transition */
         @media (prefers-reduced-motion: reduce) {
-            .row, button { transition: none; }
+            *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+        }
+
+        /* Increased contrast: outlines and secondary text move to the brand ink */
+        @media (prefers-contrast: more) {
+            .controls, .tree-pane, .op, .appearance, .hint, #tree ul[role=group], .footer-nav a, .nav-links.open, .nav-links a:hover, th, td { border-color: var(--main); }
+            .count, a:hover { color: var(--main); }
         }
     </style>
 </head>
-<body>
-<div class="container">
-    <header class="site-header">
-        <img src="/logo.webp" alt="Novaroma Logo" width="48" height="48">
-        <div>
-            <div class="site-title">Novaroma-Homelab</div>
-            <div class="site-sub">API endpoints</div>
-        </div>
-        <nav class="site-nav" aria-label="Pages">
-            <a href="/">Home</a>
-            <a href="/docs">Swagger UI</a>
-            <a href="/redoc">ReDoc</a>
-            <span class="season" id="season"></span>
-        </nav>
-    </header>
+<body id="top">
+<a class="skip-link" href="#content">Skip to content</a>
 
-    <main>
+<header class="site-header">
+    <a href="/"><img class="website-logo" src="/logo.webp" alt="Novaroma Logo" width="48" height="48"></a>
+    <div class="website-title">
+        <p class="site-title">Novaroma-Homelab</p>
+        <p>API endpoints</p>
+    </div>
+    <nav aria-label="Pages">
+        <ul class="nav-links" id="nav-links">
+            <li><a href="/">Overview</a></li>
+            <li><a href="/endpoints" class="active" aria-current="page">Endpoints</a></li>
+            <li><a href="/docs">Swagger UI</a></li>
+            <li><a href="/redoc">ReDoc</a></li>
+        </ul>
+    </nav>
+    <a class="btn-api" href="https://novaroma-homelab.uk" target="_blank" rel="noopener">Main Site</a>
+    <button class="hamburger-menu" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="nav-links"></button>
+</header>
+<hr class="divider-header">
+
+<div class="container">
+    <main id="content">
         <h1>Endpoints</h1>
         <p class="lead">Every endpoint of the gateway as a tree. Select one to see who may call it, what it takes and what it answers. This page needs no login.</p>
 
@@ -164,21 +237,85 @@
                 <p class="hint">Select an endpoint in the tree.</p>
             </section>
         </div>
-    </main>
 
-    <footer class="footer">Novaroma-Homelab &bull; <a href="https://novaroma-homelab.uk">novaroma-homelab.uk</a></footer>
+        <section class="appearance" id="appearance" aria-labelledby="appearance-title">
+            <h2 id="appearance-title">Appearance</h2>
+            <p>Dark mode follows your device. You can also pick a season; the choice is shared with the other pages.</p>
+            <div class="season-picker" role="group" aria-label="Season">
+                <button type="button" class="season-option" data-season="standard" aria-pressed="true">Standard</button>
+                <button type="button" class="season-option" data-season="fruehling" aria-pressed="false">Frühling</button>
+                <button type="button" class="season-option" data-season="sommer" aria-pressed="false">Sommer</button>
+                <button type="button" class="season-option" data-season="herbst" aria-pressed="false">Herbst</button>
+                <button type="button" class="season-option" data-season="winter" aria-pressed="false">Winter</button>
+            </div>
+        </section>
+    </main>
 </div>
+
+<hr class="divider-bottom">
+<footer>
+    <p><button class="season-switch" type="button" aria-label="Season mode">&copy; <span id="year">2026</span> JestingDart4369</button> &bull; novaroma-homelab.uk</p>
+    <nav class="footer-nav" aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/docs">Docs</a>
+        <a href="#top">Top</a>
+    </nav>
+</footer>
+<p id="season-live" class="sr-only" aria-live="polite"></p>
 
 <script>
 (function () {
     'use strict';
 
-    // ---- season, like the other pages ---------------------------------------------------------------------------
-    var month = new Date().getMonth() + 1;
-    var season = month >= 3 && month <= 5 ? ['spring', 'Frühling'] : month >= 6 && month <= 8 ? ['summer', 'Sommer']
-               : month >= 9 && month <= 11 ? ['autumn', 'Herbst'] : ['winter', 'Winter'];
-    document.body.className = season[0];
-    document.getElementById('season').textContent = season[1];
+    // ---- seasons: Standard is the default look; the choice is shared with the other pages through one cookie ------------
+    var html = document.documentElement;
+    var SEASONS = ['fruehling', 'sommer', 'herbst', 'winter'];
+    var NAMES = { fruehling: 'Frühling', sommer: 'Sommer', herbst: 'Herbst', winter: 'Winter' };
+    function currentSeason() { return html.getAttribute('data-season') || 'standard'; }
+    function monthSeason() {
+        var month = new Date().getMonth() + 1;
+        return month >= 3 && month <= 5 ? 'fruehling' : month >= 6 && month <= 8 ? 'sommer' : month >= 9 && month <= 11 ? 'herbst' : 'winter';
+    }
+    function showSeason(season) {
+        if (season === 'standard') html.removeAttribute('data-season'); else html.setAttribute('data-season', season);
+        Array.prototype.forEach.call(document.querySelectorAll('.season-option'), function (button) {
+            button.setAttribute('aria-pressed', button.dataset.season === season ? 'true' : 'false');
+        });
+    }
+    function chooseSeason(season) {
+        showSeason(season);
+        document.cookie = 'season=' + season + '; Max-Age=31536000; Path=/; SameSite=Lax' + (window.location.protocol === 'https:' ? '; Secure' : '');
+    }
+    var savedSeason = document.cookie.match(/(?:^|;\s*)season=([^;]*)/);
+    showSeason(savedSeason && SEASONS.indexOf(savedSeason[1]) >= 0 ? savedSeason[1] : 'standard');
+    Array.prototype.forEach.call(document.querySelectorAll('.season-option'), function (button) {
+        button.addEventListener('click', function () { chooseSeason(button.dataset.season); });
+    });
+    document.getElementById('year').textContent = String(new Date().getFullYear());
+
+    // The footer switch: five presses turn season mode on (this month's season) or off again, and it says so.
+    var presses = 0, pressTimer = null;
+    document.querySelector('.season-switch').addEventListener('click', function () {
+        presses += 1;
+        clearTimeout(pressTimer);
+        pressTimer = setTimeout(function () { presses = 0; }, 2500);
+        if (presses < 5) return;
+        presses = 0;
+        var next = currentSeason() === 'standard' ? monthSeason() : 'standard';
+        chooseSeason(next);
+        document.getElementById('season-live').textContent = next === 'standard' ? 'Season mode off' : 'Season mode on: ' + NAMES[next];
+    });
+
+    // ---- the menu on phones ---------------------------------------------------------------------------------------
+    var burger = document.querySelector('.hamburger-menu'), navLinks = document.getElementById('nav-links');
+    function setMenu(open) {
+        navLinks.classList.toggle('open', open);
+        burger.classList.toggle('open', open);
+        burger.setAttribute('aria-expanded', open ? 'true' : 'false');
+        burger.setAttribute('aria-label', open ? 'Close navigation menu' : 'Open navigation menu');
+    }
+    burger.addEventListener('click', function () { setMenu(!navLinks.classList.contains('open')); });
+    document.addEventListener('keydown', function (event) { if (event.key === 'Escape') setMenu(false); });
 
     var METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head'];
     var ROLE_TEXT = {
