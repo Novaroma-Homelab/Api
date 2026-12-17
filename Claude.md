@@ -89,9 +89,11 @@ app/
 ## Key Patterns
 
 ### Authentication Flow
-1. User calls `POST /auth/login` with `{"username": "...", "password": "..."}`
+1. User calls `POST /auth/login` (`POST /v1/auth/tokens`) with `{"username": "...", "password": "..."}`: body `LoginRequest`, answer `TokenResponse`, both Pydantic models in `app/routes/auth.py`. Malformed bodies answer 422 (never echoing input), bad credentials 401, too many attempts 429.
 2. Server returns `{"access_token": "...", "token_type": "bearer"}`
 3. Client includes `Authorization: Bearer <token>` header on protected routes
+4. Swagger UI's **Authorize** button is an OAuth2 password-flow form: `app/security.py` declares the scheme (`LoginScheme`, token URL `/v1/auth/oauth2/tokens`), `login_form` in `app/routes/auth.py` answers it. Both logins go through `issue_token`, so they share one attempt budget. The OAuth client fields are hidden in `swagger-novaroma.css`; plain `Authorization: Bearer` calls work unchanged. Needs `python-multipart`.
+5. Schema coverage: request bodies are Pydantic models except the three Pushcut `body: dict` payloads; most operations still have no `response_model` (OpenAPI shows no response schema). `tests/test_login_schema.py` covers login.
 
 ### User Roles (4 levels, lowest → highest)
 | Role | What it can do |

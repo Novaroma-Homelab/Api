@@ -138,6 +138,8 @@ Copy `.env.example` to `.env` and configure. All API keys follow a consistent pa
 
 ### Authentication
 
+In **Swagger UI** (`/docs`) press **Authorize**, enter your username and password and press Authorize again: the token is fetched and sent with every request you try. The login request and answer have schemas (`LoginRequest`, `TokenResponse`); wrong fields answer `422`, wrong credentials `401`, too many attempts `429`.
+
 Get an access token:
 
 ```bash
@@ -170,6 +172,7 @@ The current API lives under `/v1`. Its names follow fixed rules: nouns, plural c
 | Unversioned (deprecated) | `/v1` |
 |---|---|
 | `POST /auth/login` | `POST /v1/auth/tokens` (201) |
+| (new in `/v1`) | `POST /v1/auth/oauth2/tokens`: the same login as a form (OAuth2 password flow), answers 200. It is what the Authorize button in Swagger UI calls |
 | `/settings/users`, `/settings/users/{id}` | `/v1/users`, `/v1/users/{user_id}` (create answers 201) |
 | `POST /settings/users/{id}/enable` and `/disable` | `PUT /v1/users/{user_id}/active` with `{"is_active": true \| false}` |
 | `/settings/apis`, `/settings/roles` | `/v1/apis`, `/v1/roles` |

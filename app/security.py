@@ -1,12 +1,25 @@
-from fastapi import Depends, HTTPException
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi import Depends, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials, OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 from app.deps import get_db
 from app.auth import decode_token, credential_version
 import hmac
 from app.models import User
 
-bearer = HTTPBearer()
+# The token URL is what the Authorize button in Swagger UI calls: it shows a username/password form (OAuth2 password
+# flow), fetches the token and sends it as a Bearer header on every request. Calls with a plain Bearer header work as before.
+TOKEN_URL = "/v1/auth/oauth2/tokens"
+
+
+class LoginScheme(OAuth2PasswordBearer):
+    async def __call__(self, request: Request) -> HTTPAuthorizationCredentials:
+        token = await super().__call__(request)          # raises 401 + WWW-Authenticate: Bearer when missing
+        return HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
+
+
+bearer = LoginScheme(tokenUrl=TOKEN_URL, scheme_name="Login",
+                     description="Log in with your username and password; the token is applied for you. "
+                                 "You can also paste a token you got from `POST /v1/auth/tokens`.")
 
 def get_current_user(
     creds: HTTPAuthorizationCredentials = Depends(bearer),

@@ -12,11 +12,11 @@ from sqlalchemy.orm import Session
 from app.deps import get_db
 from app.models import User
 from app.routes import Grade, email, geo, library, nasa, pushcut, rate_limits, telephone, weather
-from app.routes.auth import auth_router
+from app.routes.auth import LOGIN_RESPONSES, TokenResponse, auth_router, login_form
 from app.routes.devices import device_from_token, router as devices_router
 from app.routes.health import router as health_router
 from app.routes.settings import apis, roles, users
-from app.security import get_current_user, require_admin, require_root, require_super_admin
+from app.security import TOKEN_URL, get_current_user, require_admin, require_root, require_super_admin
 
 # unversioned path -> path under /v1
 RENAMES = {
@@ -89,6 +89,10 @@ for _name, _source in (("users", users.router), ("apis", apis.router), ("roles",
     _clone(v1_router, _source, base="/settings", tags=[_name])
 v1_router.add_api_route("/users/{user_id}/active", set_user_active, methods=["PUT"], tags=["users"],
                         name="set_user_active")
+# The form login behind the Authorize button (OAuth2 password flow): same answer as POST /auth/tokens, but 200 as RFC 6749 says.
+v1_router.add_api_route(TOKEN_URL[len("/v1"):], login_form, methods=["POST"], tags=["auth"], name="login_form",
+                        response_model=TokenResponse, responses={k: v for k, v in LOGIN_RESPONSES.items()},
+                        summary="Log in with a form (used by the Authorize button)")
 
 
 # ---- what the public endpoint page shows -----------------------------------------------------------------------

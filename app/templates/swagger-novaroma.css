@@ -551,6 +551,38 @@ body {
   .nr-header { padding: 1rem; }
 }
 
+/* Authorize dialog: only username and password. The form login ignores the OAuth client fields, so they are hidden. */
+.auth-container .scope-def,
+.auth-container .flow,
+.auth-container .wrapper:has(> label[for="password_type"]),
+.auth-container .wrapper:has(> label[for="client_id_password"]),
+.auth-container .wrapper:has(> label[for="client_secret_password"]) {
+  display: none !important;
+}
+
+.auth-container input[type=text],
+.auth-container input[type=password] {
+  min-height: 44px;
+  font-size: 1rem !important;
+}
+
+/* Example values: Swagger colours JSON for a dark box; on the cream (or dark red) boxes of the system they use the text colour. */
+.swagger-ui .highlight-code .microlight span,
+.swagger-ui .highlight-code pre.microlight,
+.swagger-ui .model-box-control,
+.swagger-ui .model .property {
+  color: var(--nr-text) !important;
+}
+
+/* Inline code in descriptions (`Retry-After`, `POST /v1/auth/tokens`): same chip as everywhere on the site */
+.swagger-ui .markdown code,
+.swagger-ui .renderedMarkdown code {
+  background: var(--nr-accent) !important;
+  color: var(--nr-main) !important;
+  border-radius: var(--nr-radius-sm) !important;
+  padding: 0.1rem 0.4rem !important;
+}
+
 /* Phones: 44px touch targets */
 @media (max-width: 768px) {
   .nr-nav a, .nr-main-site { min-height: 44px; display: inline-flex; align-items: center; }

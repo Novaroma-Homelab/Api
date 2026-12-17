@@ -39,7 +39,7 @@ def test_login_limits_before_password_hash_and_ignores_forwarding(db, monkeypatc
 @pytest.mark.parametrize('payload', [{'username': [], 'password': 'secret-canary'}, {'username': 'a', 'password': {}}, {'username': 'a', 'password': 'x' * 16385}])
 def test_malformed_login_rejected_without_echoing_credentials(payload):
     response = TestClient(app, raise_server_exceptions=False).post('/auth/login', json=payload)
-    assert response.status_code == 400
+    assert response.status_code == 422          # a schema error (was a hand-written 400 before LoginRequest)
     assert 'secret-canary' not in response.text
 
 

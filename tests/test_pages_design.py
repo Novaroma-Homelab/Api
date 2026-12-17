@@ -80,3 +80,15 @@ def test_the_control_page_follows_the_system_rules():
     assert 'var(--corner-radius' in CONTROL and 'var(--focus-ring' in CONTROL
     assert 'outline: 3px solid var(--text)' not in CONTROL
     assert 'var(--disabled-border' in CONTROL and 'var(--disabled-ink' in CONTROL
+
+
+def test_the_authorize_dialog_shows_only_username_and_password():
+    # The form login ignores client_id, client_secret and the credentials location; the dialog hides them.
+    for needle in ['.auth-container .scope-def', 'label[for="client_id_password"]', 'label[for="client_secret_password"]',
+                   'label[for="password_type"]']:
+        assert needle in SWAGGER_CSS, needle
+
+
+def test_example_values_and_inline_code_are_readable_in_the_system_colours():
+    assert '.swagger-ui .highlight-code .microlight span' in SWAGGER_CSS      # syntax colours made for dark backgrounds
+    assert '.swagger-ui .markdown code' in SWAGGER_CSS and '.swagger-ui .renderedMarkdown code' in SWAGGER_CSS
