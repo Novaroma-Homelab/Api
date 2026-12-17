@@ -2,7 +2,7 @@
 # IMPORTS
 # ============================================================
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import ConfigDict, BaseModel
 from typing import Optional
 from sqlalchemy.orm import Session
 from app.deps import get_db
@@ -31,6 +31,7 @@ class ApiConfigResponse(BaseModel):
     max_calls_per_hour: int
 
 class ApiConfigUpdate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'is_active': True, 'max_calls_per_hour': 1000}]})
     is_active: Optional[bool] = None
     max_calls_per_hour: Optional[int] = None
 

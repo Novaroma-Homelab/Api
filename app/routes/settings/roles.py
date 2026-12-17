@@ -2,7 +2,7 @@
 # IMPORTS
 # ============================================================
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import ConfigDict, BaseModel
 from typing import Optional
 from sqlalchemy.orm import Session
 from app.deps import get_db
@@ -30,6 +30,7 @@ class RoleLimitResponse(BaseModel):
     is_active: bool
 
 class RoleLimitUpdate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'max_calls_per_hour': 500, 'is_active': True}]})
     max_calls_per_hour: Optional[int] = None
     is_active: Optional[bool] = None
 

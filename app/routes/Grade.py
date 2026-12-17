@@ -4,7 +4,7 @@
 import httpx
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import ConfigDict, BaseModel
 from app.security import get_current_user
 from app.models import User
 from app.rate_limit import check_user_rate_limit, APIRateLimiter
@@ -43,6 +43,7 @@ check_grade_limit = APIRateLimiter("grade")
 # ============================================================
 
 class AuthRequest(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'user': 'alice', 'password': 'YOUR_PASSWORD'}]})
     user: str
     password: str
 

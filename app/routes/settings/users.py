@@ -2,7 +2,7 @@
 # IMPORTS
 # ============================================================
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import ConfigDict, BaseModel, Field
 from typing import Optional
 from sqlalchemy.orm import Session
 from app.deps import get_db
@@ -38,11 +38,13 @@ def guard_management(actor: User, target_role: str):
 # PYDANTIC MODELS
 # ============================================================
 class UserCreate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'username': 'bob', 'password': 'YOUR_PASSWORD', 'role': 'user'}]})
     username: str = Field(min_length=1, max_length=50)
     password: str = Field(min_length=12, max_length=4096)
     role: str = "user"  # default role for new users
 
 class UserUpdate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'role': 'user'}]})
     role: Optional[str] = None
     password: Optional[str] = Field(default=None, min_length=12, max_length=4096)
 

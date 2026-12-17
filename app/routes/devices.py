@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
-from pydantic import BaseModel, Field
+from pydantic import ConfigDict, BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.deps import get_db
@@ -63,6 +63,7 @@ ADMIN_ROLES = ("admin", "superAdmin", "Root")
 # PYDANTIC MODELS
 # ============================================================
 class DeviceCreate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'slug': 'discobox', 'name': 'Discobox', 'type': 'discobox', 'expected_interval_s': 30}]})
     slug: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,48}$")
     name: str = Field(min_length=1, max_length=100)
     type: str
@@ -70,6 +71,7 @@ class DeviceCreate(BaseModel):
 
 
 class DeviceUpdate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'name': 'Discobox (living room)', 'expected_interval_s': 30}]})
     name: Optional[str] = Field(None, min_length=1, max_length=100)
     expected_interval_s: Optional[int] = Field(None, ge=5, le=3600)
     is_active: Optional[bool] = None         # superAdmin: server-side block
@@ -78,10 +80,12 @@ class DeviceUpdate(BaseModel):
 
 
 class GrantBody(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'level': 'control'}]})
     level: Literal["read", "control", "none"]
 
 
 class CommandCreate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'action': 'start'}]})
     action: str = Field(min_length=1, max_length=32)
     params: Optional[dict] = None
 
@@ -93,6 +97,7 @@ class SyncResult(BaseModel):
 
 
 class SyncBody(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'state': {'playing': True, 'track': 3, 'volume': 12}, 'health': 'ok', 'results': [{'id': 1, 'ok': True, 'message': 'started'}]}]})
     state: Optional[dict] = None
     health: Optional[HEALTH_VALUES] = None
     config: Optional[dict] = None

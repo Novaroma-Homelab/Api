@@ -6,7 +6,7 @@ paths use; this module only gives them their /v1 names, so there is one implemen
 Everything not listed in RENAMES keeps its path under /v1. The unversioned paths are unchanged and deprecated.
 """
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import ConfigDict, BaseModel
 from sqlalchemy.orm import Session
 
 from app.deps import get_db
@@ -71,6 +71,7 @@ def _clone(target: APIRouter, source: APIRouter, base: str = "", tags=None) -> N
 
 
 class ActiveBody(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'is_active': True}]})
     is_active: bool
 
 

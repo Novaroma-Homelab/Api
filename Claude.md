@@ -94,6 +94,7 @@ app/
 3. Client includes `Authorization: Bearer <token>` header on protected routes
 4. Swagger UI's **Authorize** button is an OAuth2 password-flow form: `app/security.py` declares the scheme (`LoginScheme`, token URL `/v1/auth/oauth2/tokens`), `login_form` in `app/routes/auth.py` answers it. Both logins go through `issue_token`, so they share one attempt budget. The OAuth client fields are hidden in `swagger-novaroma.css`; plain `Authorization: Bearer` calls work unchanged. Needs `python-multipart`.
 5. Schema coverage: request bodies are Pydantic models except the three Pushcut `body: dict` payloads; most operations still have no `response_model` (OpenAPI shows no response schema). `tests/test_login_schema.py` covers login.
+6. Every JSON request body carries a realistic example (`model_config = ConfigDict(json_schema_extra={"examples": [...]})`, or `Body(..., examples=[...])` for Pushcut), so Swagger's "Try it out" starts prefilled. New request models need one: `tests/test_request_examples.py` fails otherwise, rejects placeholders like `string`, validates each example against its model, and only allows `YOUR_...` for password fields.
 
 ### User Roles (4 levels, lowest → highest)
 | Role | What it can do |

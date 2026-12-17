@@ -133,7 +133,7 @@ async def send_notification(
     user: User = Depends(get_current_user),
     _user_limit: dict = Depends(check_user_rate_limit),
     _api_limit: None = Depends(check_pushcut_limit),
-    body: Optional[dict] = Body(None, description="Full notification payload (overrides query params)"),
+    body: Optional[dict] = Body(None, description="Full notification payload (overrides query params)", examples=[{'title': 'Backup finished', 'text': 'All 12 volumes were saved.', 'devices': ['iPhone']}]),
 ):
     """
     Send a smart notification to your Pushcut devices.
@@ -186,7 +186,7 @@ async def execute_action(
     user: User = Depends(get_current_user),
     _user_limit: dict = Depends(check_user_rate_limit),
     _api_limit: None = Depends(check_pushcut_limit),
-    body: Optional[dict] = Body(None, description="Full execution payload (overrides query params)"),
+    body: Optional[dict] = Body(None, description="Full execution payload (overrides query params)", examples=[{'shortcut': 'Good Night', 'timeout': 60, 'delay': 0}]),
 ):
     """
     Schedule execution of an iOS shortcut or HomeKit scene.
@@ -257,7 +257,7 @@ async def create_subscription(
     user: User = Depends(get_current_user),
     _user_limit: dict = Depends(check_user_rate_limit),
     _api_limit: None = Depends(check_pushcut_limit),
-    body: Optional[dict] = Body(None, description="Full subscription payload"),
+    body: Optional[dict] = Body(None, description="Full subscription payload", examples=[{'notificationName': 'Door opened', 'webhook': 'https://example.com/hooks/door', 'isLocalUrl': False}]),
 ):
     """
     Register a webhook subscription for online action triggers.

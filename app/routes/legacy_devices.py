@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import ConfigDict, BaseModel
 from sqlalchemy.orm import Session
 
 from app.deps import get_db
@@ -38,28 +38,34 @@ HEALTH_VALUES = ("ok", "warning", "error", "killed")
 
 
 class HeartbeatBody(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'health': 'ok', 'details': {'uptime_s': 3600}}]})
     health: str                    # "ok", "warning", "error", "killed"
     details: Optional[dict] = None
 
 
 class HardwareHeartbeatBody(HeartbeatBody):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'health': 'ok', 'details': {'uptime_s': 3600}, 'config': {'led': True}}]})
     config: Optional[dict] = None  # only sent when it changes
 
 
 class CreateBody(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'name': 'my-device'}]})
     name: str
 
 
 class HardwareCreateBody(CreateBody):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'name': 'my-device', 'config': {'led': True}}]})
     config: Optional[dict] = None
 
 
 class UpdateBody(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'is_active': True, 'server_enabled': True}]})
     is_active: Optional[bool] = None       # device-side signal
     server_enabled: Optional[bool] = None  # server-side blocking
 
 
 class HardwareUpdateBody(UpdateBody):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'is_active': True, 'server_enabled': True, 'config': {'led': True}}]})
     config: Optional[dict] = None          # replace config entirely
 
 

@@ -3,7 +3,7 @@
 # ============================================================
 import os
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, EmailStr
+from pydantic import ConfigDict, BaseModel, EmailStr
 from typing import List, Optional
 from app.security import get_current_user
 from app.models import User
@@ -50,12 +50,14 @@ except (ImportError, ValueError):
 # PYDANTIC MODELS
 # ============================================================
 class EmailRequest(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'to': ['user@example.com'], 'subject': 'Hello from the API', 'html': '<p>The backup finished.</p>'}]})
     to: List[EmailStr]
     subject: str
     html: str
     from_email: Optional[str] = None  # falls back to DEFAULT_FROM_EMAIL
 
 class SimpleEmailRequest(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'to_users': ['alice'], 'subject': 'Hello from the API', 'html': '<p>The backup finished.</p>'}]})
     to_users: List[str]       # usernames only — domain added server-side
     subject: str
     html: str
