@@ -25,6 +25,8 @@ router = APIRouter(prefix="/roles")
 # PYDANTIC MODELS
 # ============================================================
 class RoleLimitResponse(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"role_name": "user", "max_calls_per_hour": 500, "is_active": True}]})
+
     role_name: str
     max_calls_per_hour: int
     is_active: bool
@@ -39,7 +41,7 @@ class RoleLimitUpdate(BaseModel):
 # ============================================================
 
 # --- List all role limits (admin+) ---
-@router.get("")
+@router.get("", response_model=list[RoleLimitResponse])
 def list_roles(
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
@@ -49,7 +51,7 @@ def list_roles(
 
 
 # --- Update role limits (Root only) ---
-@router.put("/{role_name}")
+@router.put("/{role_name}", response_model=RoleLimitResponse)
 def update_role(
     role_name: str,
     body: RoleLimitUpdate,

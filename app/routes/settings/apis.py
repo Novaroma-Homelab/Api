@@ -26,6 +26,8 @@ router = APIRouter(prefix="/apis")
 # PYDANTIC MODELS
 # ============================================================
 class ApiConfigResponse(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"api_name": "openweather", "is_active": True, "max_calls_per_hour": 1000}]})
+
     api_name: str
     is_active: bool
     max_calls_per_hour: int
@@ -40,7 +42,7 @@ class ApiConfigUpdate(BaseModel):
 # ============================================================
 
 # --- List all API configs (admin+) ---
-@router.get("")
+@router.get("", response_model=list[ApiConfigResponse])
 def list_apis(
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
@@ -50,7 +52,7 @@ def list_apis(
 
 
 # --- Get single API config (admin+) ---
-@router.get("/{api_name}")
+@router.get("/{api_name}", response_model=ApiConfigResponse)
 def get_api(
     api_name: str,
     db: Session = Depends(get_db),
@@ -63,7 +65,7 @@ def get_api(
 
 
 # --- Update API config (superAdmin+) ---
-@router.put("/{api_name}")
+@router.put("/{api_name}", response_model=ApiConfigResponse)
 def update_api(
     api_name: str,
     body: ApiConfigUpdate,

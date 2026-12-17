@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi import APIRouter, FastAPI, Depends, HTTPException, Request
 from fastapi.openapi.docs import get_swagger_ui_html, get_redoc_html
 from fastapi.openapi.utils import get_openapi
+from app.openapi_docs import apply as apply_openapi_docs
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
@@ -164,6 +165,7 @@ def custom_openapi():
                 operation["x-required-role"] = roles[(method, path)]       # shown on /endpoints
             if operation.get("deprecated"):
                 operation["x-successor"] = successor(path, method)
+    apply_openapi_docs(schema, successor)      # parameter examples, pass-through answers, error answers
     app.openapi_schema = schema
     return schema
 

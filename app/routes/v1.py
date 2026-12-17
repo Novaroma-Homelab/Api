@@ -89,7 +89,7 @@ for _source in (auth_router, weather.router, geo.router, telephone.router, nasa.
 for _name, _source in (("users", users.router), ("apis", apis.router), ("roles", roles.router)):
     _clone(v1_router, _source, base="/settings", tags=[_name])
 v1_router.add_api_route("/users/{user_id}/active", set_user_active, methods=["PUT"], tags=["users"],
-                        name="set_user_active")
+                        name="set_user_active", response_model=users.UserActive)
 # The form login behind the Authorize button (OAuth2 password flow): same answer as POST /auth/tokens, but 200 as RFC 6749 says.
 v1_router.add_api_route(TOKEN_URL[len("/v1"):], login_form, methods=["POST"], tags=["auth"], name="login_form",
                         response_model=TokenResponse, responses={k: v for k, v in LOGIN_RESPONSES.items()},
