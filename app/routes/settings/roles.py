@@ -2,7 +2,7 @@
 # IMPORTS
 # ============================================================
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import ConfigDict, BaseModel
 from typing import Optional
 from sqlalchemy.orm import Session
 from app.deps import get_db
@@ -25,11 +25,14 @@ router = APIRouter(prefix="/roles")
 # PYDANTIC MODELS
 # ============================================================
 class RoleLimitResponse(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"role_name": "user", "max_calls_per_hour": 500, "is_active": True}]})
+
     role_name: str
     max_calls_per_hour: int
     is_active: bool
 
 class RoleLimitUpdate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'max_calls_per_hour': 500, 'is_active': True}]})
     max_calls_per_hour: Optional[int] = None
     is_active: Optional[bool] = None
 
@@ -38,7 +41,7 @@ class RoleLimitUpdate(BaseModel):
 # ============================================================
 
 # --- List all role limits (admin+) ---
-@router.get("")
+@router.get("", response_model=list[RoleLimitResponse])
 def list_roles(
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
@@ -48,7 +51,7 @@ def list_roles(
 
 
 # --- Update role limits (Root only) ---
-@router.put("/{role_name}")
+@router.put("/{role_name}", response_model=RoleLimitResponse)
 def update_role(
     role_name: str,
     body: RoleLimitUpdate,

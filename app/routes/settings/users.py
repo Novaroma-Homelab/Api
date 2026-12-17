@@ -2,7 +2,7 @@
 # IMPORTS
 # ============================================================
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import ConfigDict, BaseModel, Field
 from typing import Optional
 from sqlalchemy.orm import Session
 from app.deps import get_db
@@ -38,26 +38,44 @@ def guard_management(actor: User, target_role: str):
 # PYDANTIC MODELS
 # ============================================================
 class UserCreate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'username': 'bob', 'password': 'YOUR_PASSWORD', 'role': 'user'}]})
     username: str = Field(min_length=1, max_length=50)
     password: str = Field(min_length=12, max_length=4096)
     role: str = "user"  # default role for new users
 
 class UserUpdate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'role': 'user'}]})
     role: Optional[str] = None
     password: Optional[str] = Field(default=None, min_length=12, max_length=4096)
 
 class UserResponse(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"id": 2, "username": "alice", "role": "user", "is_active": True}]})
     id: int
     username: str
     role: str
     is_active: bool
+
+class UserActive(BaseModel):
+    """The account after it was switched on or off."""
+    model_config = ConfigDict(json_schema_extra={"examples": [{"id": 2, "username": "alice", "is_active": False}]})
+
+    id: int
+    username: str
+    is_active: bool
+
+
+class Detail(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"detail": "User 'alice' deleted"}]})
+
+    detail: str
+
 
 # ============================================================
 # ENDPOINTS
 # ============================================================
 
 # --- List all users (admin+) ---
-@router.get("")
+@router.get("", response_model=list[UserResponse])
 def list_users(
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
@@ -67,7 +85,7 @@ def list_users(
 
 
 # --- Get single user (admin+) ---
-@router.get("/{user_id}")
+@router.get("/{user_id}", response_model=UserResponse)
 def get_user(
     user_id: int,
     db: Session = Depends(get_db),
@@ -80,7 +98,7 @@ def get_user(
 
 
 # --- Create user (admin+) ---
-@router.post("")
+@router.post("", response_model=UserResponse)
 def create_user(
     body: UserCreate,
     db: Session = Depends(get_db),
@@ -109,7 +127,7 @@ def create_user(
 
 
 # --- Update user role / password (superAdmin+) ---
-@router.put("/{user_id}")
+@router.put("/{user_id}", response_model=UserResponse)
 def update_user(
     user_id: int,
     body: UserUpdate,
@@ -145,7 +163,7 @@ def update_user(
 
 
 # --- Enable user (admin+) ---
-@router.post("/{user_id}/enable")
+@router.post("/{user_id}/enable", response_model=UserActive)
 def enable_user(
     user_id: int,
     db: Session = Depends(get_db),
@@ -162,7 +180,7 @@ def enable_user(
 
 
 # --- Disable user (admin+) ---
-@router.post("/{user_id}/disable")
+@router.post("/{user_id}/disable", response_model=UserActive)
 def disable_user(
     user_id: int,
     db: Session = Depends(get_db),
@@ -184,7 +202,7 @@ def disable_user(
 
 
 # --- Delete user (Root only) ---
-@router.delete("/{user_id}")
+@router.delete("/{user_id}", response_model=Detail)
 def delete_user(
     user_id: int,
     db: Session = Depends(get_db),

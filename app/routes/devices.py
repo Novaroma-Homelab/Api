@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
-from pydantic import BaseModel, Field
+from pydantic import ConfigDict, BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.deps import get_db
@@ -63,6 +63,7 @@ ADMIN_ROLES = ("admin", "superAdmin", "Root")
 # PYDANTIC MODELS
 # ============================================================
 class DeviceCreate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'slug': 'discobox', 'name': 'Discobox', 'type': 'discobox', 'expected_interval_s': 30}]})
     slug: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,48}$")
     name: str = Field(min_length=1, max_length=100)
     type: str
@@ -70,6 +71,7 @@ class DeviceCreate(BaseModel):
 
 
 class DeviceUpdate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'name': 'Discobox (living room)', 'expected_interval_s': 30}]})
     name: Optional[str] = Field(None, min_length=1, max_length=100)
     expected_interval_s: Optional[int] = Field(None, ge=5, le=3600)
     is_active: Optional[bool] = None         # superAdmin: server-side block
@@ -78,10 +80,12 @@ class DeviceUpdate(BaseModel):
 
 
 class GrantBody(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'level': 'control'}]})
     level: Literal["read", "control", "none"]
 
 
 class CommandCreate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'action': 'start'}]})
     action: str = Field(min_length=1, max_length=32)
     params: Optional[dict] = None
 
@@ -93,10 +97,123 @@ class SyncResult(BaseModel):
 
 
 class SyncBody(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{'state': {'playing': True, 'track': 3, 'volume': 12}, 'health': 'ok', 'results': [{'id': 1, 'ok': True, 'message': 'started'}]}]})
     state: Optional[dict] = None
     health: Optional[HEALTH_VALUES] = None
     config: Optional[dict] = None
     results: list[SyncResult] = Field(default_factory=list, max_length=MAX_COMMANDS_PER_SYNC)
+
+
+class DeviceOut(BaseModel):
+    """A registered device. `config` is only sent to admins."""
+    model_config = ConfigDict(json_schema_extra={"examples": [{
+        "slug": "discobox", "name": "Discobox", "type": "discobox", "is_active": True, "signal_active": True, "health": "ok",
+        "expected_interval_s": 30, "last_seen": "2026-12-10T09:00:00Z", "has_token": True, "config": {"led": True}}]})
+
+    slug: str
+    name: str
+    type: str
+    is_active: bool = Field(description="Server-side block: a disabled device is refused.")
+    signal_active: Optional[bool] = Field(None, description="The stop signal the device reads in its sync answer.")
+    health: Optional[str] = Field(None, description="What the device last reported: ok, warning, error, killed, or unknown.")
+    expected_interval_s: int
+    last_seen: Optional[str] = Field(None, description="UTC, ISO 8601. Null until the device first calls in.")
+    has_token: bool
+    config: Optional[dict] = Field(None, description="Free-form settings. Admins only.")
+
+
+class DeviceToken(BaseModel):
+    """The device token. It is shown once and stored only as a hash."""
+    model_config = ConfigDict(json_schema_extra={"examples": [{"slug": "discobox", "token": "dvc_YOUR_DEVICE_TOKEN"}]})
+
+    slug: str
+    token: str = Field(description="Give it to the device. Send it as `Authorization: Bearer <token>` to the sync endpoint.")
+
+
+class DeviceGrant(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"slug": "discobox", "user_id": 2, "level": "control"}]})
+
+    slug: str
+    user_id: int
+    level: Literal["read", "control", "none"]
+
+
+class DeviceState(BaseModel):
+    """What the device last reported, and whether it is online."""
+    model_config = ConfigDict(json_schema_extra={"examples": [{
+        "slug": "discobox", "type": "discobox", "is_active": True, "health": "ok", "online": True,
+        "last_seen": "2026-12-10T09:00:00Z", "age_s": 4.2, "state": {"playing": True, "track": 3, "volume": 12}}]})
+
+    slug: str
+    type: str
+    is_active: bool
+    health: Optional[str] = None
+    online: bool = Field(description="True when the device called in within three of its expected intervals.")
+    last_seen: Optional[str] = None
+    age_s: Optional[float] = Field(None, description="Seconds since the last call.")
+    state: Optional[dict] = Field(None, description="Whatever the device reports; its shape depends on the device type.")
+    config: Optional[dict] = Field(None, description="Admins only.")
+
+
+class CommandOut(BaseModel):
+    """A queued command."""
+    model_config = ConfigDict(json_schema_extra={"examples": [{
+        "id": 41, "action": "start", "status": "pending", "result": None,
+        "created_at": "2026-12-10T09:00:00Z", "expires_at": "2026-12-10T09:00:30Z"}]})
+
+    id: int
+    action: str
+    status: COMMAND_STATUSES = Field(description="pending until the device collects it, then delivered, then done or failed; "
+                                                 "expired when it waited too long, unconfirmed when no result came back.")
+    result: Optional[str] = Field(None, description="The device's message about the outcome.")
+    created_at: str
+    expires_at: str
+
+
+class CommandUser(BaseModel):
+    id: int
+    username: Optional[str] = Field(None, description="Null when the account was deleted.")
+
+
+class CommandLogItem(CommandOut):
+    """A command in the log: who sent it, with params and times."""
+    model_config = ConfigDict(json_schema_extra={"examples": [{
+        "id": 41, "action": "start", "status": "done", "result": "started", "created_at": "2026-12-10T09:00:00Z",
+        "expires_at": "2026-12-10T09:00:30Z", "params": None, "user": {"id": 2, "username": "alice"},
+        "delivered_at": "2026-12-10T09:00:03Z", "completed_at": "2026-12-10T09:00:04Z"}]})
+
+    params: Optional[dict] = None
+    user: CommandUser
+    delivered_at: Optional[str] = None
+    completed_at: Optional[str] = None
+
+
+class CommandLog(BaseModel):
+    """Newest first. Pass `next_before_id` as `before_id` to get the next page."""
+    model_config = ConfigDict(json_schema_extra={"examples": [{"items": [{
+        "id": 41, "action": "start", "status": "done", "result": "started", "created_at": "2026-12-10T09:00:00Z",
+        "expires_at": "2026-12-10T09:00:30Z", "params": None, "user": {"id": 2, "username": "alice"},
+        "delivered_at": "2026-12-10T09:00:03Z", "completed_at": "2026-12-10T09:00:04Z"}], "next_before_id": None}]})
+
+    items: list[CommandLogItem]
+    next_before_id: Optional[int] = Field(None, description="Null on the last page.")
+
+
+class SyncCommand(BaseModel):
+    id: int = Field(description="Report the outcome under this id in the next sync.")
+    action: str
+    params: Optional[dict] = None
+
+
+class SyncReply(BaseModel):
+    """What the device gets back: its commands, when to call again, the stop signal and its stored config."""
+    model_config = ConfigDict(json_schema_extra={"examples": [{
+        "commands": [{"id": 41, "action": "start"}], "next_sync_s": 3, "active": True, "config": {"led": True}}]})
+
+    commands: list[SyncCommand]
+    next_sync_s: int = Field(description="Seconds until the next sync. Short while a user is watching the device.")
+    active: bool = Field(description="False is the stop signal: the device should stop what it is doing.")
+    config: Optional[dict] = Field(None, description="Only present when a config is stored.")
 
 
 # ============================================================
@@ -239,7 +356,7 @@ def _validate_command(user: User, device: Device, body: CommandCreate) -> None:
 # ============================================================
 # ENDPOINTS: registry (admin)
 # ============================================================
-@router.post("", status_code=201)
+@router.post("", status_code=201, response_model=DeviceOut, response_model_exclude_unset=True)
 def create_device(body: DeviceCreate, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     """Register a device. Admin. Types: discobox, generic, hardware, software."""
     if body.type not in DEVICE_TYPES:
@@ -253,7 +370,7 @@ def create_device(body: DeviceCreate, db: Session = Depends(get_db), admin: User
     return _device_out(device, include_config=True)
 
 
-@router.patch("/{slug}")
+@router.patch("/{slug}", response_model=DeviceOut, response_model_exclude_unset=True)
 def update_device(slug: str, body: DeviceUpdate, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     """Rename a device or change its interval (admin). Server-side block, device-side stop signal and config need a super admin."""
     device = db.query(Device).filter(Device.slug == slug).first()
@@ -280,7 +397,7 @@ def delete_device(slug: str, db: Session = Depends(get_db), super_admin: User = 
     return Response(status_code=204)
 
 
-@router.post("/{slug}/tokens", status_code=201)
+@router.post("/{slug}/tokens", status_code=201, response_model=DeviceToken)
 def issue_token(slug: str, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     """Issue or rotate the device token. It is shown once; only a hash is stored. Admin."""
     device = db.query(Device).filter(Device.slug == slug).first()
@@ -303,7 +420,7 @@ def revoke_token(slug: str, db: Session = Depends(get_db), admin: User = Depends
     return Response(status_code=204)
 
 
-@router.put("/{slug}/grants/{user_id}")
+@router.put("/{slug}/grants/{user_id}", response_model=DeviceGrant)
 def set_grant(slug: str, user_id: int, body: GrantBody, db: Session = Depends(get_db),
               admin: User = Depends(require_admin)):
     """Give a user `read`, `control` or no access to one device. Admin."""
@@ -323,7 +440,7 @@ def set_grant(slug: str, user_id: int, body: GrantBody, db: Session = Depends(ge
 # ============================================================
 # ENDPOINTS: users
 # ============================================================
-@router.get("")
+@router.get("", response_model=list[DeviceOut], response_model_exclude_unset=True)
 def list_devices(type: Optional[str] = Query(None), db: Session = Depends(get_db),
                  user: User = Depends(get_current_user)):
     """Devices you may read (admins: all). Optionally only one type."""
@@ -338,14 +455,14 @@ def list_devices(type: Optional[str] = Query(None), db: Session = Depends(get_db
     return [_device_out(d) for d in devices if d.slug in granted]
 
 
-@router.get("/{slug}")
+@router.get("/{slug}", response_model=DeviceOut, response_model_exclude_unset=True)
 def get_device(slug: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """One device. Needs the `read` permission on it (admins always have it); `config` is shown to admins only."""
     device = _authorized_device(db, user, slug, "read")
     return _device_out(device, include_config=user.role in ADMIN_ROLES)
 
 
-@router.get("/{slug}/state")
+@router.get("/{slug}/state", response_model=DeviceState, response_model_exclude_unset=True)
 def get_state(slug: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Last reported state, health and whether the device is online. Needs the `read` permission on the device (admins always have it). Asking also makes the device sync faster for a minute."""
     device = _authorized_device(db, user, slug, "read")
@@ -368,7 +485,7 @@ def get_state(slug: str, db: Session = Depends(get_db), user: User = Depends(get
     return out
 
 
-@router.post("/{slug}/commands", status_code=202)
+@router.post("/{slug}/commands", status_code=202, response_model=CommandOut)
 def queue_command(slug: str, body: CommandCreate, db: Session = Depends(get_db),
                   user: User = Depends(get_current_user)):
     """Queue a command for the device. Needs the `control` permission on it (admins always have it). Commands expire after 30 seconds; `console` is Root only."""
@@ -392,7 +509,7 @@ def queue_command(slug: str, body: CommandCreate, db: Session = Depends(get_db),
     return _command_out(cmd)
 
 
-@router.get("/{slug}/commands")
+@router.get("/{slug}/commands", response_model=CommandLog)
 def command_log(
     slug: str,
     limit: int = Query(50, ge=1, le=100),
@@ -424,7 +541,7 @@ def command_log(
             "next_before_id": rows[-1][0].id if more else None}
 
 
-@router.get("/{slug}/commands/{command_id}")
+@router.get("/{slug}/commands/{command_id}", response_model=CommandOut)
 def get_command(slug: str, command_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Status of one command. Needs the `read` permission on the device."""
     device = _authorized_device(db, user, slug, "read")
@@ -439,7 +556,7 @@ def get_command(slug: str, command_id: int, db: Session = Depends(get_db), user:
 # ============================================================
 # ENDPOINTS: the device itself
 # ============================================================
-@router.post("/{slug}/sync")
+@router.post("/{slug}/sync", response_model=SyncReply, response_model_exclude_unset=True)
 def sync(slug: str, body: SyncBody, db: Session = Depends(get_db), device: Device = Depends(device_from_token)):
     """Called by the device itself with its own device token (`Authorization: Bearer dvc_...`), never with a user login. Sends state, health, config and command results; the answer holds queued commands, the next poll interval, the `active` stop signal and the stored config."""
     if body.state is not None and _json_size(body.state) > MAX_STATE_BYTES:

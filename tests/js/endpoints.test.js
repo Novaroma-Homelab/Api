@@ -8,12 +8,13 @@ const { JSDOM } = require('jsdom');
 const html = fs.readFileSync(process.env.ENDPOINTS_HTML, 'utf8');
 const spec = JSON.parse(fs.readFileSync(process.env.OPENAPI_JSON, 'utf8'));
 
-async function open({ hash = '', spec: custom, failFetch = false } = {}) {
+async function open({ hash = '', spec: custom, failFetch = false, cookie = '' } = {}) {
   const dom = new JSDOM(html, {
     url: 'http://localhost:8080/endpoints' + hash,
     runScripts: 'dangerously',
     pretendToBeVisual: true,
     beforeParse(window) {
+      if (cookie) window.document.cookie = cookie;
       window.fetch = async () => {
         if (failFetch) throw new Error('offline');
         return { ok: true, status: 200, json: async () => custom || spec };
@@ -184,7 +185,7 @@ test('labels, roles and the live region are in place', async () => {
   assert.ok(q(dom, '[role=tree]').getAttribute('aria-label'));
   assert.ok(q(dom, 'label[for=search]'));
   assert.equal(q(dom, '#detail').getAttribute('aria-live'), 'polite');
-  assert.ok(qa(dom, 'button').every((b) => b.textContent.trim().length > 0));
+  assert.ok(qa(dom, 'button').every((b) => b.textContent.trim().length > 0 || b.getAttribute('aria-label')));   // an accessible name
   assert.equal(q(dom, 'html').getAttribute('lang'), 'en');
   assert.equal(qa(dom, 'h1').length, 1);
 });
@@ -230,4 +231,48 @@ test('a table without any descriptions has no empty Description column', async (
   click(dom2, row(item(dom2, '/v1/things/{id}')));
   assert.ok(qa(dom2, '#detail th').map((th) => th.textContent).includes('Description'));
   assert.match(q(dom2, '#detail').textContent, /The thing/);
+});
+
+test('Standard is the default look; the season comes from the shared cookie, never from the month', async () => {
+  const plain = await open();
+  assert.equal(plain.window.document.documentElement.getAttribute('data-season'), null);
+  assert.equal(plain.window.document.body.className, '');
+  const pressed = qa(plain, '.season-option[aria-pressed=true]').map((b) => b.dataset.season);
+  assert.deepEqual(pressed, ['standard']);
+  const saved = await open({ cookie: 'season=herbst' });
+  assert.equal(saved.window.document.documentElement.getAttribute('data-season'), 'herbst');
+  assert.deepEqual(qa(saved, '.season-option[aria-pressed=true]').map((b) => b.dataset.season), ['herbst']);
+  const bad = await open({ cookie: 'season=<script>' });
+  assert.equal(bad.window.document.documentElement.getAttribute('data-season'), null);
+});
+
+test('choosing a season sets the cookie the other pages read; Standard removes the attribute', async () => {
+  const dom = await open();
+  click(dom, q(dom, '.season-option[data-season=winter]'));
+  assert.equal(dom.window.document.documentElement.getAttribute('data-season'), 'winter');
+  assert.match(dom.window.document.cookie, /season=winter/);
+  click(dom, q(dom, '.season-option[data-season=standard]'));
+  assert.equal(dom.window.document.documentElement.getAttribute('data-season'), null);
+});
+
+test('five presses on the footer switch toggle season mode and announce it', async () => {
+  const dom = await open();
+  for (let i = 0; i < 5; i++) click(dom, q(dom, '.season-switch'));
+  assert.ok(dom.window.document.documentElement.getAttribute('data-season'));
+  assert.match(q(dom, '#season-live').textContent, /Season mode on/);
+  for (let i = 0; i < 5; i++) click(dom, q(dom, '.season-switch'));
+  assert.equal(dom.window.document.documentElement.getAttribute('data-season'), null);
+  assert.match(q(dom, '#season-live').textContent, /Season mode off/);
+});
+
+test('has a skip link, a labelled main landmark and a hamburger that tracks aria-expanded', async () => {
+  const dom = await open();
+  assert.equal(q(dom, '.skip-link').getAttribute('href'), '#content');
+  assert.ok(q(dom, 'main#content'));
+  const burger = q(dom, '.hamburger-menu');
+  assert.equal(burger.getAttribute('aria-expanded'), 'false');
+  click(dom, burger);
+  assert.equal(burger.getAttribute('aria-expanded'), 'true');
+  press(dom, dom.window.document, 'Escape');
+  assert.equal(burger.getAttribute('aria-expanded'), 'false');
 });

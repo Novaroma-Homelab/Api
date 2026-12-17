@@ -2,35 +2,38 @@
 <!-- menu: top -->
 <!-- order: 20 -->
 <style>
+/* Nova Roma tokens come from the site; each fallback is the Standard value, so the page also looks right on its own. */
 #dc [hidden] { display: none !important; }
-#dc .dc-card { border: var(--line) solid var(--accent); border-radius: 21px; padding: 1rem 1.25rem; margin: 1rem 0; }
+#dc .dc-card { border: var(--line, 2px) solid var(--accent, #eee3c9); border-radius: var(--corner-radius, 24px); padding: 1rem 1.25rem; margin: 1rem 0; }
 #dc .dc-row { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; }
-#dc label { font-weight: 600; color: var(--text); font-size: .9rem; }
-#dc input[type=text], #dc input[type=password] { font: inherit; padding: .5rem 1rem; min-height: 44px; border: var(--line) solid var(--main); border-radius: 999px; background: var(--bg); color: var(--text); width: 100%; max-width: 22rem; }
+#dc label { font-weight: 600; color: var(--text); font-size: .95rem; }
+#dc input[type=text], #dc input[type=password] { font: inherit; padding: .5rem 1rem; min-height: 44px; border: var(--line, 2px) solid var(--main); border-radius: var(--radius-pill, 999px); background: var(--bg); color: var(--text); width: 100%; max-width: 22rem; }
 #dc .dc-field { display: flex; flex-direction: column; gap: .25rem; margin-bottom: .8rem; }
-#dc button { font: inherit; font-size: .95rem; min-height: 44px; padding: .4rem 1.4rem; border: var(--line) solid var(--main); border-radius: 999px; background: var(--bg); color: var(--main); cursor: pointer; transition: background-color .2s ease; }
+#dc button { font: inherit; font-size: .95rem; min-height: 44px; padding: .4rem 1.4rem; border: var(--line, 2px) solid var(--main); border-radius: var(--radius-pill, 999px); background: var(--bg); color: var(--main); cursor: pointer; transition: background-color .15s ease, color .15s ease; }
 #dc button:hover:not(:disabled) { background: var(--accent); }
 #dc button.dc-primary { background: var(--accent); font-weight: 700; }
 #dc button.dc-primary:hover:not(:disabled) { background: var(--main); color: var(--bg); }
-#dc button:disabled { cursor: not-allowed; border-color: #cfc8bc; color: #857c6e; background: #ebe8e2; }
-#dc button:focus-visible, #dc input:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+#dc button:disabled { cursor: not-allowed; border-color: var(--disabled-border, #cfc8bc); color: var(--disabled-ink, #857c6e); background: var(--disabled-fill, #ebe8e2); }
+#dc button:focus-visible, #dc input:focus-visible { outline: 3px solid var(--focus-ring, var(--text)); outline-offset: 2px; }
 #dc .dc-error { color: var(--text); font-weight: 600; margin: .4rem 0 0; }
-#dc .dc-pill { display: inline-block; padding: .1rem .9rem; border: var(--line) solid var(--main); border-radius: 999px; font-weight: 700; font-size: .85rem; }
+#dc .dc-pill { display: inline-block; padding: .1rem .9rem; border: var(--line, 2px) solid var(--main); border-radius: var(--radius-pill, 999px); font-weight: 700; font-size: .95rem; }
 #dc .dc-pill.on { background: var(--main); color: var(--bg); }
 #dc .dc-pill.off { background: var(--bg); color: var(--main); }
-#dc .dc-muted { color: var(--muted); font-size: .85rem; }
-#dc .dc-stale { opacity: .7; }
+#dc .dc-muted { color: var(--muted); font-size: .95rem; }
+#dc .dc-stale { color: var(--muted); }
 #dc .dc-now { font-size: 1.3rem; font-weight: 700; color: var(--text); margin: .6rem 0 0; overflow-wrap: anywhere; }
 #dc .dc-artist { margin: 0; }
 #dc meter { width: 100%; max-width: 16rem; height: 1rem; }
 #dc .dc-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin: 1rem 0 .5rem; }
 #dc .dc-message { min-height: 1.6rem; margin: .5rem 0; font-weight: 600; color: var(--text); }
-#dc pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85rem; background: var(--accent); border-radius: 12px; padding: .6rem 1rem; margin-top: .6rem; }
-#dc table { display: table; border: 0; border-radius: 0; margin: 0; border-collapse: collapse; width: 100%; font-size: .85rem; }
+#dc pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); font-size: .9rem; background: var(--accent); border-radius: var(--radius-sm, 6px); padding: .6rem 1rem; margin-top: .6rem; }
+#dc table { display: table; border: 0; border-radius: 0; margin: 0; border-collapse: collapse; width: 100%; font-size: .95rem; }
 #dc th { background: none; }
-#dc th, #dc td { text-align: left; padding: .3rem .6rem .3rem 0; border-bottom: 1px solid var(--accent); vertical-align: top; overflow-wrap: anywhere; }
+#dc th, #dc td { text-align: left; padding: .3rem .6rem .3rem 0; border-bottom: var(--hairline, 1px) solid var(--accent); vertical-align: top; overflow-wrap: anywhere; }
+@media (prefers-color-scheme: dark) { #dc button:focus-visible, #dc input:focus-visible { outline-offset: 3px; } }
 @media (max-width: 600px) { #dc .dc-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (prefers-reduced-motion: reduce) { #dc button { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #dc button { transition-duration: 0.01ms; } }
+@media (prefers-contrast: more) { #dc .dc-card, #dc th, #dc td { border-color: var(--main); } #dc .dc-muted, #dc .dc-stale { color: var(--main); } }
 </style>
 
 <h1>Control the Discobox</h1>
